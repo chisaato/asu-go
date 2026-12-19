@@ -18,11 +18,13 @@ import (
 // Cache 将原始上游资源保存在 data_dir/metadata/<upstream hash>/<规范路径>。
 // TTL 为零时每次重新验证，适合测试；生产配置要求正数。
 type Cache struct {
-	Dir    string
-	TTL    time.Duration
-	Client *Client
-	Logger *zap.Logger
-	group  singleflight.Group
+	Dir string
+	TTL time.Duration
+	// Settings 非空时每次请求读取最新 TTL。
+	Settings SettingsProvider
+	Client   *Client
+	Logger   *zap.Logger
+	group    singleflight.Group
 }
 
 type cacheMeta struct {
@@ -84,7 +86,8 @@ func (c *Cache) get(ctx context.Context, upstream, path string) ([]byte, error) 
 		var meta cacheMeta
 		sidecar, metaErr := os.ReadFile(file + ".meta.json")
 		valid := readErr == nil && metaErr == nil && json.Unmarshal(sidecar, &meta) == nil && meta.SHA256 == fmt.Sprintf("%x", sha256.Sum256(body))
-		if valid && time.Since(meta.FetchedAt) < c.TTL {
+		ttl := loadSettings(ctx, c.Settings, SettingsValues{CacheTTL: c.TTL}, c.Logger).CacheTTL
+		if valid && time.Since(meta.FetchedAt) < ttl {
 			logging.OrNop(c.Logger).Debug("元数据缓存命中", zap.String("path", path))
 			return body, nil
 		}

@@ -87,6 +87,8 @@ type Runner struct {
 	Cache          *PackageCache
 	// JobTimeoutProvider 非空时优先于 JobTimeout，每次构建都重新查询。
 	JobTimeoutProvider JobTimeoutProvider
+	// Settings 非空时在每次构建开始时读取一次动态配置；失败回退静态字段。
+	Settings SettingsProvider
 	// BuildScript 仅供受信任的组装层注入；nil 保持生产构建脚本。
 	BuildScript func(Job) (string, error)
 	pullMu      sync.Mutex
@@ -120,10 +122,24 @@ func (r *Runner) Resume(parent context.Context, j Job, h runtime.Handle) (Result
 	return r.execute(parent, j, h)
 }
 
+// settings 读取一次动态配置；provider 未配置或失败时沿用静态字段。
+func (r *Runner) settings(ctx context.Context) SettingsSnapshot {
+	cacheEnabled := r.Cache != nil && r.Cache.Enabled
+	fallback := SettingsSnapshot{
+		Verbose:        r.Verbose,
+		Mirrors:        r.Mirrors,
+		CacheEnabled:   cacheEnabled,
+		JobTimeout:     r.JobTimeout,
+		RollingRecheck: r.RollingRecheck,
+	}
+	return loadSettings(ctx, r.Settings, fallback, r.Logger)
+}
+
 func (r *Runner) prepare(ctx context.Context, j Job) (runtime.ImageMetadata, error) {
 	r.pullMu.Lock()
 	defer r.pullMu.Unlock()
-	interval := r.RollingRecheck
+	// 复查间隔每次准备镜像时读取，调整后无需重启。
+	interval := r.settings(ctx).RollingRecheck
 	if interval <= 0 {
 		interval = 6 * time.Hour
 	}
@@ -159,17 +175,22 @@ func (r *Runner) prepare(ctx context.Context, j Job) (runtime.ImageMetadata, err
 func (r *Runner) execute(parent context.Context, j Job, existing runtime.Handle) (result Result, err error) {
 	started := time.Now()
 	log := logging.OrNop(r.Logger).With(zap.String("component", "runner"), zap.String("job_id", j.ID), zap.String("request_hash", j.ID), zap.String("request_id", logging.RequestID(parent)), zap.String("distribution", j.Distribution), zap.String("version", j.Version), zap.String("target", j.Target), zap.String("profile", j.Profile))
+	// 每次构建开始时读取一次快照：同一构建内各阶段使用一致的值。
+	buildSettings := r.settings(parent)
 	timeout := j.JobTimeout
-	if timeout <= 0 {
-		timeout = r.JobTimeout
+	if timeout <= 0 && r.Settings != nil {
+		timeout = buildSettings.JobTimeout
 	}
-	if r.JobTimeoutProvider != nil && j.JobTimeout <= 0 {
+	if timeout <= 0 && r.JobTimeoutProvider != nil {
 		looked, lookupErr := r.JobTimeoutProvider.JobTimeout(parent)
 		if lookupErr != nil {
 			log.Warn("查询持久化构建超时失败，回退到配置值", zap.Error(lookupErr))
 		} else if looked > 0 {
 			timeout = looked
 		}
+	}
+	if timeout <= 0 {
+		timeout = buildSettings.JobTimeout
 	}
 	if timeout <= 0 {
 		timeout = 10 * time.Minute
@@ -255,8 +276,8 @@ func (r *Runner) execute(parent context.Context, j Job, existing runtime.Handle)
 		}
 		j.WorkingDir = workingDir(metadata.WorkingDir)
 		j.inputUID, j.inputGID = archiveOwner(metadata.User, log)
-		j.Verbose = j.Verbose || r.Verbose
-		j.Mirrors = r.Mirrors
+		j.Verbose = j.Verbose || buildSettings.Verbose
+		j.Mirrors = buildSettings.Mirrors
 		log.Info("构建镜像元数据", zap.String("image", j.Image), zap.String("working_dir", j.WorkingDir), zap.String("user", metadata.User))
 		buildScript := r.BuildScript
 		if buildScript == nil {
@@ -284,7 +305,7 @@ func (r *Runner) execute(parent context.Context, j Job, existing runtime.Handle)
 			return result, err
 		}
 		log.Debug("输入已注入", zap.String("operation", "put_archive"), zap.Int("bytes", len(archive)))
-		if r.Cache.usable(j) {
+		if r.Cache.usable(j, buildSettings.CacheEnabled) {
 			if cacheErr := r.Cache.seed(ctx, r.Runtime, result.Handle, j); cacheErr != nil {
 				log.Warn("包缓存播种失败，继续构建", zap.Error(cacheErr))
 			}
@@ -319,7 +340,7 @@ func (r *Runner) execute(parent context.Context, j Job, existing runtime.Handle)
 			return result, err
 		}
 		if count, ok := strings.CutPrefix(line, "##asu:mirrors="); ok && existing == "" {
-			if n, parseErr := strconv.Atoi(count); parseErr == nil && n == len(r.Mirrors) && n > 0 {
+			if n, parseErr := strconv.Atoi(count); parseErr == nil && n == len(j.Mirrors) && n > 0 {
 				log.Info(fmt.Sprintf("已应用 %d 条镜像替换", n), zap.Int("mirror_count", n))
 			}
 		}
@@ -356,7 +377,7 @@ func (r *Runner) execute(parent context.Context, j Job, existing runtime.Handle)
 		return result, fmt.Errorf("取回产物: %w", err)
 	}
 	result.ArtifactDir = j.ArtifactDir
-	if r.Cache.usable(j) {
+	if r.Cache.usable(j, buildSettings.CacheEnabled) {
 		if cacheErr := r.Cache.collect(ctx, r.Runtime, result.Handle, j); cacheErr != nil {
 			log.Warn("包缓存回收失败，保留构建结果", zap.Error(cacheErr))
 		}

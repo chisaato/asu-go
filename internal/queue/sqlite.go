@@ -24,14 +24,22 @@ import (
 	"golang.org/x/sync/errgroup"
 )
 
+// BuildDefaultsProvider 在每次请求/构建时提供运行时可调的构建参数。
+type BuildDefaultsProvider interface {
+	BuildDefaults(context.Context) (rootfsMB, kernelMB int, err error)
+}
+
 type Options struct {
 	Logger                                                                      *zap.Logger
 	DataDir                                                                     string
 	MaxConcurrentBuilds, MaxPendingJobs                                         int
 	BuildTTL, BuildUnversionedTTL, BuildDefaultsTTL, BuildFailureTTL, Retention time.Duration
 	Limits                                                                      buildreq.Limits
-	DefaultRootfsSizeMB                                                         int
-	DefaultKernelSizeMB                                                         int
+	// Settings 非空时在运行期读取动态配置；读取失败回退下面的静态字段。
+	Settings            SettingsProvider
+	BuildDefaults       BuildDefaultsProvider
+	DefaultRootfsSizeMB int
+	DefaultKernelSizeMB int
 }
 
 // Response 不依赖 HTTP 框架；错误与正常轮询共用协议响应。
@@ -52,6 +60,8 @@ type SQLite struct {
 	mu        sync.Mutex
 	wake      chan struct{}
 	active    map[string]context.CancelFunc
+	// settingsRecheck 是并发上限等动态配置的复查间隔，0 使用默认值。
+	settingsRecheck time.Duration
 }
 
 func NewSQLite(db *sql.DB, catalog *sources.Store, meta metadata.ProfileProvider, r *runner.Runner, opts Options) *SQLite {
@@ -86,14 +96,14 @@ func ValidationResponse(err error) Response {
 	return Response{Status: 422, Body: map[string]any{"detail": []any{map[string]any{"type": "json_invalid", "loc": []any{"body", 0}, "msg": "JSON decode error"}}}}
 }
 
-func (q *SQLite) ttl(r buildreq.Request) time.Duration {
+func (q *SQLite) ttl(r buildreq.Request, s SettingsSnapshot) time.Duration {
 	if r.Defaults != nil && *r.Defaults != "" {
-		return q.Options.BuildDefaultsTTL
+		return s.BuildDefaultsTTL
 	}
 	if len(r.PackagesVersions) > 0 {
-		return q.Options.BuildTTL
+		return s.BuildTTL
 	}
-	return q.Options.BuildUnversionedTTL
+	return s.BuildUnversionedTTL
 }
 
 type executor interface {
@@ -115,9 +125,36 @@ func withDefaultRootfsSize(r buildreq.Request, defaultMB int) buildreq.Request {
 	return r
 }
 
+// rootfsDefault 返回默认 rootfs 大小：新的 Settings 优先，其次旧 BuildDefaults，最后静态值。
+func (q *SQLite) rootfsDefault(ctx context.Context, s SettingsSnapshot) int {
+	if q.Options.Settings != nil || q.Options.BuildDefaults == nil {
+		return s.DefaultRootfsSizeMB
+	}
+	rootfsMB, _, err := q.Options.BuildDefaults.BuildDefaults(ctx)
+	if err != nil {
+		logging.OrNop(q.Options.Logger).Warn("读取运行时构建参数失败，回退到配置值", zap.String("component", "queue"), zap.Error(err))
+		return s.DefaultRootfsSizeMB
+	}
+	return rootfsMB
+}
+
+// kernelDefault 返回 Boot 分区大小：新的 Settings 优先，其次旧 BuildDefaults，最后静态值。
+func (q *SQLite) kernelDefault(ctx context.Context, s SettingsSnapshot) int {
+	if q.Options.Settings != nil || q.Options.BuildDefaults == nil {
+		return s.DefaultKernelSizeMB
+	}
+	_, kernelMB, err := q.Options.BuildDefaults.BuildDefaults(ctx)
+	if err != nil {
+		logging.OrNop(q.Options.Logger).Warn("读取运行时构建参数失败，回退到配置值", zap.String("component", "queue"), zap.Error(err))
+		return s.DefaultKernelSizeMB
+	}
+	return kernelMB
+}
+
 // Submit 先查缓存再做策略/元数据验证；事务内重新检查，保证并发提交只入队一次。
 func (q *SQLite) Submit(ctx context.Context, r buildreq.Request, userAgent string) (Response, error) {
-	r = withDefaultRootfsSize(r.Normalize(), q.Options.DefaultRootfsSizeMB)
+	s := q.settings(ctx)
+	r = withDefaultRootfsSize(r.Normalize(), q.rootfsDefault(ctx, s))
 	id, err := r.Hash()
 	if err != nil {
 		return Response{}, err
@@ -136,7 +173,7 @@ func (q *SQLite) Submit(ctx context.Context, r buildreq.Request, userAgent strin
 		}
 		return resp, nil
 	}
-	if err = buildreq.Validate(r, q.Options.Limits); err != nil {
+	if err = buildreq.Validate(r, s.Limits); err != nil {
 		return ValidationResponse(err), nil
 	}
 	source, profile, err := q.validate(ctx, r)
@@ -201,7 +238,7 @@ func (q *SQLite) Submit(ctx context.Context, r buildreq.Request, userAgent strin
 	if err = tx.QueryRowContext(ctx, `SELECT count(*) FROM jobs WHERE status='queued'`).Scan(&pending); err != nil {
 		return Response{}, err
 	}
-	if pending >= q.Options.MaxPendingJobs {
+	if pending >= s.MaxPendingJobs {
 		logging.OrNop(q.Options.Logger).Warn("构建队列已满", zap.String("component", "queue"), zap.Int("pending", pending), zap.String("request_hash", id))
 		return failure(529, fmt.Sprintf("server overload, queue contains too many build requests: %d", pending)), nil
 	}
@@ -211,7 +248,7 @@ func (q *SQLite) Submit(ctx context.Context, r buildreq.Request, userAgent strin
 	if _, err = tx.ExecContext(ctx, `DELETE FROM jobs WHERE request_hash=?`, id); err != nil {
 		return Response{}, err
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO jobs(request_hash,source_id,version,target,profile,status,stage,enqueued_at,expires_at,purge_at,client,request,options) VALUES(?,?,?,?,?,'queued','init',?,?,?,?,?,?)`, id, source.ID, r.Version, r.Target, resolved, now, now.Add(q.ttl(r)), now.Add(q.Options.Retention), r.Client, string(data), string(options))
+	_, err = tx.ExecContext(ctx, `INSERT INTO jobs(request_hash,source_id,version,target,profile,status,stage,enqueued_at,expires_at,purge_at,client,request,options) VALUES(?,?,?,?,?,'queued','init',?,?,?,?,?,?)`, id, source.ID, r.Version, r.Target, resolved, now, now.Add(q.ttl(r, s)), now.Add(s.Retention), r.Client, string(data), string(options))
 	if err != nil {
 		return Response{}, err
 	}
@@ -385,41 +422,64 @@ func (q *SQLite) notify() {
 	}
 }
 
-// Run 由 serve 的 errgroup 持有。先接管旧 running，再按并发上限消费持久 queued。
+// Run 由 serve 的 errgroup 持有。先接管旧 running，再按并发上限消费持久 queued；
+// 并发上限每轮从运行时配置读取，调整后无需重启。
 func (q *SQLite) Run(ctx context.Context) error {
 	if err := q.Runner.Takeover(ctx, q, filepath.Join(q.Options.DataDir, "recovery")); err != nil {
 		return err
 	}
-	g, ctx := errgroup.WithContext(ctx)
-	for i := 0; i < q.Options.MaxConcurrentBuilds; i++ {
-		g.Go(func() error {
-			for {
-				if ctx.Err() != nil {
-					return nil
-				}
-				id, err := q.claim(ctx)
-				if err != nil {
-					if ctx.Err() != nil {
-						return nil
-					}
-					return err
-				}
-				if id == "" {
-					select {
-					case <-ctx.Done():
-						return nil
-					case <-q.wake:
-					}
-					continue
-				}
-				q.notify()
-				if err = q.execute(ctx, id); err != nil {
-					return err
-				}
-			}
-		})
+	recheck := q.settingsRecheck
+	if recheck <= 0 {
+		recheck = 5 * time.Second
 	}
-	return g.Wait()
+	ticker := time.NewTicker(recheck)
+	defer ticker.Stop()
+	g, ctx := errgroup.WithContext(ctx)
+	var mu sync.Mutex
+	active := 0
+	var claimErr error
+	for ctx.Err() == nil {
+		limit := q.settings(ctx).MaxConcurrentBuilds
+		for {
+			mu.Lock()
+			full := active >= limit
+			mu.Unlock()
+			if full {
+				break
+			}
+			id, err := q.claim(ctx)
+			if err != nil {
+				if ctx.Err() == nil {
+					claimErr = err
+				}
+				break
+			}
+			if id == "" {
+				break
+			}
+			mu.Lock()
+			active++
+			mu.Unlock()
+			g.Go(func() error {
+				defer func() {
+					mu.Lock()
+					active--
+					mu.Unlock()
+					q.notify()
+				}()
+				return q.execute(ctx, id)
+			})
+		}
+		if claimErr != nil {
+			break
+		}
+		select {
+		case <-ctx.Done():
+		case <-q.wake:
+		case <-ticker.C:
+		}
+	}
+	return errors.Join(claimErr, g.Wait())
 }
 
 func (q *SQLite) claim(ctx context.Context) (string, error) {
@@ -494,7 +554,7 @@ func (q *SQLite) job(ctx context.Context, id string) (runner.Job, error) {
 	if r.RootfsSizeMB != nil {
 		j.RootFSSizeMB = *r.RootfsSizeMB
 	}
-	j.KernelSizeMB = q.Options.DefaultKernelSizeMB
+	j.KernelSizeMB = q.kernelDefault(ctx, q.settings(ctx))
 	j.Setup = strings.HasSuffix(strings.ToLower(r.Version), "snapshot")
 	if j.Setup {
 		j.Env = []string{"TARGET=" + r.Target, "VERSION_PATH=" + metadata.VersionPath(r.Version)}

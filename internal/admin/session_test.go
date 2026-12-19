@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	"github.com/chisaato/asu-go/internal/config"
 	"github.com/chisaato/asu-go/internal/db"
 	"github.com/chisaato/asu-go/internal/sources"
+	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest/observer"
 	"golang.org/x/crypto/bcrypt"
@@ -108,14 +108,14 @@ func TestSessionFlow(t *testing.T) {
 	if w := sessionRequest(router, "GET", "/admin/api/me", "", cookie, ""); w.Code != 401 {
 		t.Fatal("篡改 cookie 被接受")
 	}
-	// Bearer 不依赖 cookie，也不要求 CSRF 头，即使同时存在无效 cookie。
+	// 静态 APIToken 已退役：Bearer 不再绕过认证；数据库 Token 见 api_tokens_test.go。
 	r := httptest.NewRequest("POST", "/admin/api/logout", nil)
 	r.AddCookie(cookie)
 	r.Header.Set("Authorization", "Bearer token")
 	w = httptest.NewRecorder()
 	router.ServeHTTP(w, r)
-	if w.Code != 204 {
-		t.Fatal("Bearer 写请求失败", w.Code)
+	if w.Code != 401 {
+		t.Fatal("静态 APIToken 应已退役", w.Code)
 	}
 }
 
@@ -128,7 +128,7 @@ func TestSessionExpiryAndThrottle(t *testing.T) {
 	now := time.Now().Truncate(time.Second)
 	s.now = func() time.Time { return now }
 	r := httptest.NewRequest("GET", "/admin/api/me", nil)
-	r.AddCookie(&http.Cookie{Name: sessionCookie, Value: s.encode("alice")})
+	r.AddCookie(&http.Cookie{Name: sessionCookie, Value: s.encode("alice", cfg.SessionTTL)})
 	if _, ok := s.authenticate(r); !ok {
 		t.Fatal("有效 cookie 被拒绝")
 	}

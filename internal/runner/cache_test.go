@@ -214,7 +214,7 @@ func TestCacheDisabledAndCustomRepoReasons(t *testing.T) {
 		if reason == "custom_repos" {
 			j.Repositories = map[string]string{"custom": "https://example.invalid"}
 		}
-		if c.usable(j) {
+		if c.usable(j, c.Enabled) {
 			t.Fatal("不应使用缓存")
 		}
 		entries := logs.All()

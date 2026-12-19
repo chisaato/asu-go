@@ -79,9 +79,24 @@ type Syncer struct {
 	Store  *sources.Store
 	Client *Client
 	Logger *zap.Logger
+	// Settings 非空时每轮读取刷新间隔；失败回退 Run 的参数。
+	Settings SettingsProvider
+}
+
+// interval 返回本轮使用的刷新间隔。
+func (s *Syncer) interval(ctx context.Context, fallback time.Duration) time.Duration {
+	if fallback <= 0 {
+		fallback = time.Hour
+	}
+	value := loadSettings(ctx, s.Settings, SettingsValues{RefreshInterval: fallback}, s.Logger).RefreshInterval
+	if value <= 0 {
+		return fallback
+	}
+	return value
 }
 
 func (s *Syncer) Run(ctx context.Context, interval time.Duration) error {
+	interval = s.interval(ctx, interval)
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
@@ -92,6 +107,10 @@ func (s *Syncer) Run(ctx context.Context, interval time.Duration) error {
 		case <-ctx.Done():
 			return nil
 		case <-ticker.C:
+			if next := s.interval(ctx, interval); next != interval {
+				interval = next
+				ticker.Reset(interval)
+			}
 		}
 	}
 }

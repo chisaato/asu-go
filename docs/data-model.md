@@ -2,7 +2,7 @@
 
 SQLite（`modernc.org/sqlite`，WAL）。只有 `asu serve` 进程打开数据库（见 ADR 0004）。迁移用 goose，文件内嵌。字段名一律小写 snake_case。
 
-关系：`jobs.source_id → sources.id`（N:1，可空，`ON DELETE SET NULL`）。`stat_counters`、`kv` 无外键。
+关系：`jobs.source_id → sources.id`（N:1，可空，`ON DELETE SET NULL`）；`admin_api_tokens.user_id → admin_users.id`（`ON DELETE CASCADE`）。`stat_counters`、`kv` 无外键。
 
 ## sources（发行流目录，见 ADR 0002）
 
@@ -60,7 +60,25 @@ PK(day, metric, dim)；`value INTEGER`。
 
 ## kv（杂项状态）
 
-`key TEXT PK`，`value JSON`。例如 `metadata.last_sync`、`settings.job_timeout`（运行时可调的构建超时）、`config.overlay`（启动配置覆盖片段，以 JSON 字符串保存，见 docs/admin-dashboard.md §3.6）。
+`key TEXT PK`，`value JSON`。运行期动态配置以注册表键名保存（如 `queue.job_timeout`、`server.default_distro`、`runner.mirrors`），由 `internal/settings` 定义类型、默认值与校验，后台设置页直接编辑；`config.imported_at` 记录一次性 YAML 导入标记。旧键 `settings.job_timeout`、`config.overlay` 仅为迁移兼容保留。
+
+## admin_users 与 admin_api_tokens（管理认证）
+
+`admin_users`（迁移 00002）：`id`、`name` UNIQUE、`password_hash`、`role`、`disabled`、`created_at`；首个用户可由 OOBE 页面创建，YAML `admin.users` 只在表为空时导入。
+
+`admin_api_tokens`（迁移 00003）：
+
+| 列 | 类型 | 说明 |
+| --- | --- | --- |
+| id | TEXT PK | |
+| user_id | TEXT FK | → admin_users.id，CASCADE |
+| name | TEXT | 用户可见的用途名 |
+| token_hash | TEXT UNIQUE | SHA-256 hex，明文只在创建时返回一次 |
+| token_prefix | TEXT | 明文前缀，便于识别 |
+| created_at | TIMESTAMP | |
+| last_used_at | TIMESTAMP NULL | Bearer 认证成功时更新 |
+| expires_at | TIMESTAMP NULL | 过期后拒绝 |
+| revoked_at | TIMESTAMP NULL | 撤销后拒绝 |
 
 ## 刻意不建表
 
@@ -71,7 +89,7 @@ PK(day, metric, dim)；`value INTEGER`。
 | metadata_cache | 缓存文件旁 `.meta.json`（ETag、Last-Modified、fetched_at） |
 | job_packages | `jobs.request` JSON，用 `json_each` |
 | job_stages / job_events | `jobs.stages` JSON |
-| admin_users / sessions | 用户来自 YAML（bcrypt），session 用签名 cookie |
+| sessions | 签名 cookie，不落库 |
 | 构建日志 | 磁盘 `.log` 文件，路径由 id 推出 |
 
 ## 诊断重放

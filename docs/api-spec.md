@@ -106,8 +106,8 @@ LuCI 的 Attended Sysupgrade 页面服务器地址也设为 `http://host:8000/im
 - **核心计算逻辑 (Request Hash)**：
   - 基于请求的核心参数（`distro`, `version`, `version_code`, `target`, `profile`, `packages`（去 `+` 前缀、去重、排序）, `packages_versions`, `diff_packages`, `filesystem`, `defaults`, `rootfs_size_mb`, `repositories`, `repository_keys`, `repositories_mode`）转为**规范 JSON**（键排序、无多余空白、null 与空值显式区分）后计算 SHA-256，输出 64 位小写十六进制作为 `request_hash`。
   - **不复刻原版 Python 的哈希拼接**（依赖 `str(list)`/`str(dict)` 的 repr）：客户端只把 `request_hash` 当不透明标识使用，且不与原版共享缓存。
-  - **服务端默认 rootfs 大小**：请求未指定 `rootfs_size_mb` 且服务端配置了 `build.default_rootfs_size_mb`（>0）时，服务端在规范化后、计算 `request_hash` 前填入该值；请求显式指定时永远以请求为准。因此启用默认值会改变相同请求的 `request_hash`。
-  - **服务端默认 Boot 分区大小**：`build.default_kernel_size_mb` 是服务端构建参数，协议没有对应字段，**不参与** `request_hash`；它只改写构建容器内 ImageBuilder 的 `.config`，修改后只影响新构建，旧缓存产物仍是旧分区布局。
+  - **服务端默认 rootfs 大小**：请求未指定 `rootfs_size_mb` 且运行时设置 `settings.default_rootfs_size_mb`（首次启动由 `build.default_rootfs_size_mb` 播种）> 0 时，服务端在规范化后、计算 `request_hash` 前填入该值；请求显式指定时永远以请求为准。因此启用默认值会改变相同请求的 `request_hash`。
+  - **服务端默认 Boot 分区大小**：`settings.default_kernel_size_mb`（首次由 `build.default_kernel_size_mb` 播种）是服务端构建参数，协议没有对应字段，**不参与** `request_hash`；它只改写构建容器内 ImageBuilder 的 `.config`，修改后只影响新构建，旧缓存产物仍是旧分区布局。
   - **历史包名修正在哈希之后执行**：`internal/pkgchanges` 全量迁移原版规则，在 queue 组装实际构建 Job 时按版本、target、已解析 profile 应用，再由 Runner 计算 `diff_packages`；不改 `jobs.request` 或请求哈希，与原版先哈希、后修正、再差异包的顺序一致。没有 distro 限制；23.05/24.10/25.12 使用原版版本前缀条件，SNAPSHOT 移除仅匹配精确值，语言包阈值保留原版字符串比较。非空 `packages_versions` 的键优先选包，但修正不改其版本约束（旧包版本约束可能无法通过 manifest 校验）。最终响应的 `build_cmd_packages` 是修正后的实际命令包列表。
   - 同哈希重复提交仅复用成功缓存及排队/运行中的任务；已有 `failed` 任务（含超时、取消、中断）不复用，重新校验并在事务内替换旧记录，以原 `request_hash` 入队；并发重复提交只入队一次。不创建 `rp_` 诊断重放任务，也不计失败缓存命中。
   - 排队数达到 `max_pending_jobs`（默认 200）返回 **529**；失败重试同样受容量限制，拒绝时保留旧失败记录。用户 Kill 的任务对外表现为 `failed`（`detail: cancelled`）。

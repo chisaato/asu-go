@@ -7,15 +7,17 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	"github.com/chisaato/asu-go/internal/admin"
 	"github.com/chisaato/asu-go/internal/api"
 	"github.com/chisaato/asu-go/internal/db"
 	"github.com/chisaato/asu-go/internal/queue"
+	"github.com/chisaato/asu-go/internal/runner"
 	"github.com/chisaato/asu-go/internal/store"
+	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zaptest/observer"
 )
@@ -332,4 +334,94 @@ func TestManualDeleteFailureIsRetried(t *testing.T) {
 	if err := c.Jobs.DB.QueryRow(`SELECT count(*) FROM jobs`).Scan(&count); err != nil || count != 1 {
 		t.Fatal(count, err)
 	}
+}
+
+// fakeCleanerSettings 允许运行中修改返回值，证明每轮都重新读取。
+type fakeCleanerSettings struct {
+	mu    sync.Mutex
+	value queue.SettingsSnapshot
+	err   error
+}
+
+func (f *fakeCleanerSettings) Settings(context.Context) (queue.SettingsSnapshot, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.value, f.err
+}
+func (f *fakeCleanerSettings) set(value queue.SettingsSnapshot) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.value = value
+}
+
+func TestCleanerReadsDynamicOrphanGrace(t *testing.T) {
+	c, _ := cleanerFixture(t)
+	provider := &fakeCleanerSettings{value: queue.SettingsSnapshot{CleanerInterval: time.Minute, CleanerOrphanGrace: time.Hour}}
+	c.Settings = provider
+	orphan := filepath.Join(c.StoreDir, strings.Repeat("a", 64))
+	writeFile(t, filepath.Join(orphan, "image.bin"))
+	old := time.Now().Add(-30 * time.Minute)
+	if err := os.Chtimes(orphan, old, old); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Sweep(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	exists(t, orphan, true)
+
+	// 不重启，下一次清扫使用新的宽限期。
+	provider.set(queue.SettingsSnapshot{CleanerInterval: time.Minute, CleanerOrphanGrace: time.Minute})
+	if err := c.Sweep(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	exists(t, orphan, false)
+}
+
+type countingCache struct {
+	mu     sync.Mutex
+	sweeps int
+}
+
+func (c *countingCache) Sweep(context.Context) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.sweeps++
+	return nil
+}
+func (c *countingCache) count() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.sweeps
+}
+
+func TestCleanerRunReadsDynamicInterval(t *testing.T) {
+	c, _ := cleanerFixture(t)
+	cache := &countingCache{}
+	c.PackageCache = cache
+	c.Interval = time.Hour
+	c.Settings = &fakeCleanerSettings{value: queue.SettingsSnapshot{CleanerInterval: 10 * time.Millisecond, CleanerOrphanGrace: time.Hour}}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- c.Run(ctx) }()
+	time.Sleep(80 * time.Millisecond)
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if cache.count() < 3 {
+		t.Fatalf("应按动态间隔多次清扫: %d", cache.count())
+	}
+}
+
+func TestCleanerAppliesDynamicCacheLimit(t *testing.T) {
+	c, _ := cleanerFixture(t)
+	cache := &runner.PackageCache{Enabled: true, Dir: t.TempDir(), MaxBytes: 1 << 40, Logger: zap.NewNop()}
+	pkg := filepath.Join(cache.Dir, "image", "one.ipk")
+	writeFile(t, pkg)
+	c.PackageCache = cache
+	c.Settings = &fakeCleanerSettings{value: queue.SettingsSnapshot{CleanerInterval: time.Minute, CleanerOrphanGrace: time.Hour, CacheMaxSizeGB: 0}}
+	if err := c.Sweep(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	exists(t, pkg, false)
 }

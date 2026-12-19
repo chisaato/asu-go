@@ -10,7 +10,8 @@ import {
   normalizeMirrors,
   parseDuration,
   setPath,
-  toGoDuration
+  toGoDuration,
+  validateBuildDefaults
 } from '../app/utils/settings'
 import type { OverlayField } from '../app/utils/settings'
 
@@ -116,6 +117,27 @@ describe('镜像列表归一化', () => {
       { from: 'https://c/', to: 'https://d/' }
     ])
     expect(normalizeMirrors(null)).toEqual([])
+  })
+})
+
+describe('构建参数校验', () => {
+  const valid = { job_timeout: '30m', default_rootfs_size_mb: 1024, default_kernel_size_mb: 128 }
+
+  it('合法输入没有错误', () => {
+    expect(validateBuildDefaults(valid)).toEqual({})
+    expect(validateBuildDefaults({ ...valid, default_rootfs_size_mb: 0, default_kernel_size_mb: 0 })).toEqual({})
+  })
+
+  it('拒绝非正时长与非整数/负数分区', () => {
+    expect(validateBuildDefaults({ ...valid, job_timeout: '' }).job_timeout).toBeDefined()
+    expect(validateBuildDefaults({ ...valid, job_timeout: '0s' }).job_timeout).toBeDefined()
+    expect(validateBuildDefaults({ ...valid, default_rootfs_size_mb: -1 }).default_rootfs_size_mb).toBeDefined()
+    expect(validateBuildDefaults({ ...valid, default_kernel_size_mb: 1.5 }).default_kernel_size_mb).toBeDefined()
+  })
+
+  it('rootfs 超过上限时报错', () => {
+    expect(validateBuildDefaults(valid, 512).default_rootfs_size_mb).toBe('不得超过 512 MB')
+    expect(validateBuildDefaults({ ...valid, default_rootfs_size_mb: 0 }, 512).default_rootfs_size_mb).toBeUndefined()
   })
 })
 

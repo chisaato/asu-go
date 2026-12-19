@@ -18,6 +18,7 @@ import (
 
 	"github.com/chisaato/asu-go/internal/config"
 	logging "github.com/chisaato/asu-go/internal/logcontext"
+	"github.com/chisaato/asu-go/internal/settings"
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 	"golang.org/x/crypto/bcrypt"
@@ -46,6 +47,13 @@ type loginAttempt struct {
 type authOptions struct {
 	dataDir string
 	db      *sql.DB
+	// settings 非空时认证相关的 TTL 与 OIDC 配置在每次请求时读取最新值。
+	settings AuthSettingsProvider
+}
+
+// AuthSettingsProvider 提供认证相关的运行时配置；*settings.Provider 实现它。
+type AuthSettingsProvider interface {
+	Admin(ctx context.Context) (settings.AdminSettings, error)
 }
 
 type AuthOption func(*authOptions)
@@ -58,6 +66,11 @@ func WithDB(db *sql.DB) AuthOption {
 	return func(o *authOptions) { o.db = db }
 }
 
+// WithAuthSettings 注入运行时配置；未注入时沿用构造时的静态值。
+func WithAuthSettings(provider AuthSettingsProvider) AuthOption {
+	return func(o *authOptions) { o.settings = provider }
+}
+
 // Sessions 管理认证状态、Token 颁发、限流与会话生命周期。
 type Sessions struct {
 	logger             *zap.Logger
@@ -68,11 +81,11 @@ type Sessions struct {
 	refreshAbsoluteTTL time.Duration
 	users              map[string]string
 	dummyHash          []byte
-	bearer             Authenticator
 	tokens             *TokenService
 	store              *AuthStore
 	oidc               *OIDCClient
 	oidcCfg            config.OIDC
+	settings           AuthSettingsProvider
 	now                func() time.Time
 	mu                 sync.Mutex
 	attempts           map[string]loginAttempt
@@ -128,6 +141,11 @@ func RegisterAuth(router *gin.Engine, cfg config.Admin, logger *zap.Logger, opts
 
 		protected.GET("/me", s.me)
 		authGroupProtected.GET("/me", s.me)
+
+		// 数据库管理的 API Token（仅当前用户）
+		protected.GET("/tokens", s.tokensList)
+		protected.POST("/tokens", s.tokensCreate)
+		protected.DELETE("/tokens/:id", s.tokensRevoke)
 	}
 
 	return protected, nil
@@ -180,13 +198,17 @@ func newSessions(cfg config.Admin, logger *zap.Logger, opts ...AuthOption) (*Ses
 		refreshAbsoluteTTL: refreshAbsoluteTTL,
 		users:              make(map[string]string),
 		dummyHash:          dummy,
-		bearer:             BearerAuthenticator(cfg.APIToken),
 		tokens:             tokens,
 		store:              authStore,
 		oidc:               oidc,
 		oidcCfg:            cfg.OIDC,
+		settings:           options.settings,
 		now:                time.Now,
 		attempts:           make(map[string]loginAttempt),
+	}
+
+	if cfg.APIToken != "" {
+		logger.Warn("config.Admin.APIToken 已退役，不再用于认证；请改用数据库管理的 API Token（管理后台 /admin/api/tokens）")
 	}
 
 	for _, user := range cfg.Users {
@@ -201,8 +223,61 @@ func (s *Sessions) sign(payload string) string {
 	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 }
 
-func (s *Sessions) encode(name string) string {
-	b, _ := json.Marshal(sessionClaims{Name: name, Expires: s.now().Add(s.ttl).Unix()})
+// authValues 是单个认证请求使用的配置快照；读取失败回退构造时的静态值。
+type authValues struct {
+	sessionTTL         time.Duration
+	accessTTL          time.Duration
+	refreshTTL         time.Duration
+	refreshAbsoluteTTL time.Duration
+	oidc               config.OIDC
+}
+
+func (s *Sessions) authValues(ctx context.Context) authValues {
+	values := authValues{sessionTTL: s.ttl, accessTTL: s.accessTTL, refreshTTL: s.refreshTTL, refreshAbsoluteTTL: s.refreshAbsoluteTTL, oidc: s.oidcCfg}
+	if s.settings == nil {
+		return values
+	}
+	loaded, err := s.settings.Admin(ctx)
+	if err != nil {
+		logging.OrNop(s.logger).Warn("读取认证运行时配置失败，回退到启动配置", zap.Error(err))
+		return values
+	}
+	if loaded.SessionTTL > 0 {
+		values.sessionTTL = loaded.SessionTTL
+	}
+	if loaded.AccessTokenTTL > 0 {
+		values.accessTTL = loaded.AccessTokenTTL
+	}
+	if loaded.RefreshTokenTTL > 0 {
+		values.refreshTTL = loaded.RefreshTokenTTL
+	}
+	if loaded.RefreshAbsoluteTTL > 0 {
+		values.refreshAbsoluteTTL = loaded.RefreshAbsoluteTTL
+	}
+	values.oidc = config.OIDC{
+		Enabled:      loaded.OIDC.Enabled,
+		Issuer:       loaded.OIDC.Issuer,
+		ClientID:     loaded.OIDC.ClientID,
+		ClientSecret: loaded.OIDC.ClientSecret,
+		RedirectURL:  loaded.OIDC.RedirectURL,
+		Scopes:       loaded.OIDC.Scopes,
+		ButtonText:   loaded.OIDC.ButtonText,
+	}
+	return values
+}
+
+// oidcFor 返回本次请求使用的 OIDC 客户端与配置。
+// 注入运行时配置后每次新建客户端以便拿到最新配置；否则复用启动时的客户端（保留发现缓存）。
+func (s *Sessions) oidcFor(ctx context.Context) (*OIDCClient, config.OIDC) {
+	values := s.authValues(ctx)
+	if s.settings != nil {
+		return NewOIDCClient(values.oidc, s.logger), values.oidc
+	}
+	return s.oidc, values.oidc
+}
+
+func (s *Sessions) encode(name string, ttl time.Duration) string {
+	b, _ := json.Marshal(sessionClaims{Name: name, Expires: s.now().Add(ttl).Unix()})
 	payload := base64.RawURLEncoding.EncodeToString(b)
 	return payload + "." + s.sign(payload)
 }
@@ -272,10 +347,11 @@ func (s *Sessions) middleware() gin.HandlerFunc {
 		}()
 		c.Header("Cache-Control", "no-store")
 
-		// 检查静态 API Token
-		if s.bearer != nil && s.bearer(c.Request) {
-			c.Set("admin_name", "api_token")
-			c.Set("admin_role", "admin")
+		// 数据库管理的 API Token（Bearer asu_...），无 Cookie，不需要 CSRF 头。
+		if userID, name, role, ok := s.apiTokenAuth(c.Request); ok {
+			c.Set("admin_name", name)
+			c.Set("admin_user_id", userID)
+			c.Set("admin_role", role)
 			c.Next()
 			return
 		}
@@ -377,20 +453,21 @@ func (s *Sessions) login(c *gin.Context) {
 	delete(s.attempts, key)
 	s.mu.Unlock()
 
+	auth := s.authValues(c.Request.Context())
 	now := s.now()
 	var sessionID string
 	var rawRefresh string
 	var refreshExpires time.Time
 
 	if s.store != nil {
-		sessionID, rawRefresh, refreshExpires, err = s.store.CreateSession(c.Request.Context(), user.ID, c.Request.UserAgent(), ip, s.refreshTTL, s.refreshAbsoluteTTL, now)
+		sessionID, rawRefresh, refreshExpires, err = s.store.CreateSession(c.Request.Context(), user.ID, c.Request.UserAgent(), ip, auth.refreshTTL, auth.refreshAbsoluteTTL, now)
 		if err != nil {
 			s.logger.Error("创建认证会话失败", zap.Error(err))
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "创建会话失败"})
 			return
 		}
 
-		accessToken, accessExpires, err := s.tokens.IssueAccessToken(user.ID, sessionID, user.Username, user.Role, s.accessTTL, now)
+		accessToken, accessExpires, err := s.tokens.IssueAccessToken(user.ID, sessionID, user.Username, user.Role, auth.accessTTL, now)
 		if err != nil {
 			s.logger.Error("签发访问令牌失败", zap.Error(err))
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "签发令牌失败"})
@@ -398,11 +475,11 @@ func (s *Sessions) login(c *gin.Context) {
 		}
 
 		// 种下访问令牌 Cookie
-		s.setCookie(c, accessTokenCookie, accessToken, "/", int(s.accessTTL.Seconds()), accessExpires)
+		s.setCookie(c, accessTokenCookie, accessToken, "/", int(auth.accessTTL.Seconds()), accessExpires)
 		// 种下严格作用于 /admin/api/auth 的 Refresh Cookie
-		s.setCookie(c, refreshTokenCookie, rawRefresh, "/admin/api/auth", int(s.refreshTTL.Seconds()), refreshExpires)
+		s.setCookie(c, refreshTokenCookie, rawRefresh, "/admin/api/auth", int(auth.refreshTTL.Seconds()), refreshExpires)
 		// 种下兼容的旧 session Cookie
-		s.setCookie(c, sessionCookie, s.encode(user.Username), "/admin", int(s.ttl.Seconds()), now.Add(s.ttl))
+		s.setCookie(c, sessionCookie, s.encode(user.Username, auth.sessionTTL), "/admin", int(auth.sessionTTL.Seconds()), now.Add(auth.sessionTTL))
 
 		c.Set("admin_name", user.Username)
 		c.JSON(http.StatusOK, gin.H{
@@ -415,13 +492,13 @@ func (s *Sessions) login(c *gin.Context) {
 	}
 
 	// 纯内存模式（无 DB），仅下发传统 Session Cookie
-	s.setCookie(c, sessionCookie, s.encode(user.Username), "/admin", int(s.ttl.Seconds()), now.Add(s.ttl))
+	s.setCookie(c, sessionCookie, s.encode(user.Username, auth.sessionTTL), "/admin", int(auth.sessionTTL.Seconds()), now.Add(auth.sessionTTL))
 	c.Set("admin_name", user.Username)
 	c.JSON(http.StatusOK, gin.H{
 		"name":         user.Username,
 		"display_name": user.DisplayName,
 		"role":         user.Role,
-		"expires_at":   now.Add(s.ttl).Unix(),
+		"expires_at":   now.Add(auth.sessionTTL).Unix(),
 	})
 }
 
@@ -449,7 +526,8 @@ func (s *Sessions) refresh(c *gin.Context) {
 	}
 
 	now := s.now()
-	user, sessionID, nextRawRefresh, refreshExpires, err := s.store.RotateRefreshToken(c.Request.Context(), cookie.Value, c.Request.UserAgent(), ip, s.refreshTTL, now)
+	auth := s.authValues(c.Request.Context())
+	user, sessionID, nextRawRefresh, refreshExpires, err := s.store.RotateRefreshToken(c.Request.Context(), cookie.Value, c.Request.UserAgent(), ip, auth.refreshTTL, now)
 	if err != nil {
 		if errors.Is(err, ErrReplayDetected) {
 			s.logger.Warn("检测到 Refresh Token 重放攻击，已吊销整族会话", zap.String("ip", ip))
@@ -460,7 +538,7 @@ func (s *Sessions) refresh(c *gin.Context) {
 		return
 	}
 
-	accessToken, accessExpires, err := s.tokens.IssueAccessToken(user.ID, sessionID, user.Username, user.Role, s.accessTTL, now)
+	accessToken, accessExpires, err := s.tokens.IssueAccessToken(user.ID, sessionID, user.Username, user.Role, auth.accessTTL, now)
 	if err != nil {
 		s.logger.Error("刷新时签发访问令牌失败", zap.Error(err))
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "签发令牌失败"})
@@ -468,9 +546,9 @@ func (s *Sessions) refresh(c *gin.Context) {
 	}
 
 	// 重新种下新令牌
-	s.setCookie(c, accessTokenCookie, accessToken, "/", int(s.accessTTL.Seconds()), accessExpires)
-	s.setCookie(c, refreshTokenCookie, nextRawRefresh, "/admin/api/auth", int(s.refreshTTL.Seconds()), refreshExpires)
-	s.setCookie(c, sessionCookie, s.encode(user.Username), "/admin", int(s.ttl.Seconds()), now.Add(s.ttl))
+	s.setCookie(c, accessTokenCookie, accessToken, "/", int(auth.accessTTL.Seconds()), accessExpires)
+	s.setCookie(c, refreshTokenCookie, nextRawRefresh, "/admin/api/auth", int(auth.refreshTTL.Seconds()), refreshExpires)
+	s.setCookie(c, sessionCookie, s.encode(user.Username, auth.sessionTTL), "/admin", int(auth.sessionTTL.Seconds()), now.Add(auth.sessionTTL))
 
 	c.JSON(http.StatusOK, gin.H{
 		"name":         user.Username,
@@ -583,10 +661,11 @@ func (s *Sessions) setup(c *gin.Context) {
 
 func (s *Sessions) authConfig(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
-	enabled := s.oidc != nil
+	client, oidcCfg := s.oidcFor(c.Request.Context())
+	enabled := client != nil
 	buttonText := "使用 SSO 登录"
-	if enabled && s.oidcCfg.ButtonText != "" {
-		buttonText = s.oidcCfg.ButtonText
+	if enabled && oidcCfg.ButtonText != "" {
+		buttonText = oidcCfg.ButtonText
 	}
 	c.JSON(http.StatusOK, gin.H{
 		"oidc_enabled":     enabled,
@@ -597,7 +676,8 @@ func (s *Sessions) authConfig(c *gin.Context) {
 }
 
 func (s *Sessions) oidcLogin(c *gin.Context) {
-	if s.oidc == nil {
+	oidc, oidcCfg := s.oidcFor(c.Request.Context())
+	if oidc == nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "OIDC 未启用"})
 		return
 	}
@@ -605,7 +685,7 @@ func (s *Sessions) oidcLogin(c *gin.Context) {
 	nonce := GenerateSecureToken()
 	s.setCookie(c, oidcStateCookie, state, "/admin/api/auth/oidc", 300, s.now().Add(5*time.Minute))
 
-	redirectURI := s.oidcCfg.RedirectURL
+	redirectURI := oidcCfg.RedirectURL
 	if redirectURI == "" {
 		scheme := "http"
 		if c.Request.TLS != nil || c.GetHeader("X-Forwarded-Proto") == "https" {
@@ -614,7 +694,7 @@ func (s *Sessions) oidcLogin(c *gin.Context) {
 		redirectURI = fmt.Sprintf("%s://%s/admin/api/auth/oidc/callback", scheme, c.Request.Host)
 	}
 
-	authURL, err := s.oidc.BuildAuthURL(c.Request.Context(), state, nonce, redirectURI)
+	authURL, err := oidc.BuildAuthURL(c.Request.Context(), state, nonce, redirectURI)
 	if err != nil {
 		s.logger.Error("构建 OIDC 授权 URL 失败", zap.Error(err))
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "构建登录链接失败"})
@@ -624,7 +704,8 @@ func (s *Sessions) oidcLogin(c *gin.Context) {
 }
 
 func (s *Sessions) oidcCallback(c *gin.Context) {
-	if s.oidc == nil {
+	oidc, oidcCfg := s.oidcFor(c.Request.Context())
+	if oidc == nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "OIDC 未启用"})
 		return
 	}
@@ -648,7 +729,7 @@ func (s *Sessions) oidcCallback(c *gin.Context) {
 		return
 	}
 
-	redirectURI := s.oidcCfg.RedirectURL
+	redirectURI := oidcCfg.RedirectURL
 	if redirectURI == "" {
 		scheme := "http"
 		if c.Request.TLS != nil || c.GetHeader("X-Forwarded-Proto") == "https" {
@@ -657,14 +738,14 @@ func (s *Sessions) oidcCallback(c *gin.Context) {
 		redirectURI = fmt.Sprintf("%s://%s/admin/api/auth/oidc/callback", scheme, c.Request.Host)
 	}
 
-	tokenResp, err := s.oidc.ExchangeCode(c.Request.Context(), code, redirectURI)
+	tokenResp, err := oidc.ExchangeCode(c.Request.Context(), code, redirectURI)
 	if err != nil {
 		s.logger.Error("OIDC 换取令牌失败", zap.Error(err))
 		c.JSON(http.StatusBadGateway, gin.H{"error": "换取外部身份令牌失败"})
 		return
 	}
 
-	claims, err := s.oidc.VerifyIDToken(c.Request.Context(), tokenResp.IDToken, s.now())
+	claims, err := oidc.VerifyIDToken(c.Request.Context(), tokenResp.IDToken, s.now())
 	if err != nil {
 		s.logger.Error("校验 ID Token 失败", zap.Error(err))
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "校验外部凭据失败"})
@@ -673,7 +754,7 @@ func (s *Sessions) oidcCallback(c *gin.Context) {
 
 	issuer := claims.Iss
 	if issuer == "" {
-		issuer = s.oidcCfg.Issuer
+		issuer = oidcCfg.Issuer
 	}
 	subject := claims.Sub
 	if subject == "" {
@@ -725,9 +806,10 @@ func (s *Sessions) oidcCallback(c *gin.Context) {
 	var sessionID string
 	var rawRefresh string
 	var refreshExpires time.Time
+	auth := s.authValues(c.Request.Context())
 
 	if s.store != nil {
-		sessionID, rawRefresh, refreshExpires, err = s.store.CreateSession(c.Request.Context(), user.ID, c.Request.UserAgent(), ip, s.refreshTTL, s.refreshAbsoluteTTL, now)
+		sessionID, rawRefresh, refreshExpires, err = s.store.CreateSession(c.Request.Context(), user.ID, c.Request.UserAgent(), ip, auth.refreshTTL, auth.refreshAbsoluteTTL, now)
 		if err != nil {
 			s.logger.Error("创建 OIDC 认证会话失败", zap.Error(err))
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "创建会话失败"})
@@ -737,17 +819,17 @@ func (s *Sessions) oidcCallback(c *gin.Context) {
 		sessionID = generateUUID()
 	}
 
-	accessToken, accessExpires, err := s.tokens.IssueAccessToken(user.ID, sessionID, user.Username, user.Role, s.accessTTL, now)
+	accessToken, accessExpires, err := s.tokens.IssueAccessToken(user.ID, sessionID, user.Username, user.Role, auth.accessTTL, now)
 	if err != nil {
 		s.logger.Error("签发访问令牌失败", zap.Error(err))
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "签发令牌失败"})
 		return
 	}
 
-	s.setCookie(c, accessTokenCookie, accessToken, "/", int(s.accessTTL.Seconds()), accessExpires)
-	s.setCookie(c, sessionCookie, s.encode(user.Username), "/admin", int(s.ttl.Seconds()), now.Add(s.ttl))
+	s.setCookie(c, accessTokenCookie, accessToken, "/", int(auth.accessTTL.Seconds()), accessExpires)
+	s.setCookie(c, sessionCookie, s.encode(user.Username, auth.sessionTTL), "/admin", int(auth.sessionTTL.Seconds()), now.Add(auth.sessionTTL))
 	if rawRefresh != "" {
-		s.setCookie(c, refreshTokenCookie, rawRefresh, "/admin/api/auth", int(s.refreshTTL.Seconds()), refreshExpires)
+		s.setCookie(c, refreshTokenCookie, rawRefresh, "/admin/api/auth", int(auth.refreshTTL.Seconds()), refreshExpires)
 	}
 
 	// 成功登录，跳转回管理后台页面

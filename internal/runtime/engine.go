@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/containerd/errdefs"
 	logging "github.com/chisaato/asu-go/internal/logcontext"
+	"github.com/containerd/errdefs"
 	"github.com/moby/moby/api/pkg/stdcopy"
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/api/types/network"
@@ -165,7 +165,7 @@ func (e *engine) Prepare(ctx context.Context, spec ImageSpec) (err error) {
 	}
 	policy := spec.PullPolicy
 	if policy == "" {
-		policy = e.opts.PullPolicy
+		policy = e.runtimeValues(ctx).PullPolicy
 	}
 	if policy == "" {
 		policy = "missing"
@@ -202,10 +202,11 @@ func (e *engine) Create(ctx context.Context, spec RunSpec) (h Handle, err error)
 	if spec.KeepContainer {
 		labels["asu.keep_container"] = "true"
 	}
+	resources := e.runtimeValues(ctx)
 	r, err := e.client.ContainerCreate(ctx, client.ContainerCreateOptions{
 		NetworkingConfig: &network.NetworkingConfig{EndpointsConfig: map[string]*network.EndpointSettings{buildNetwork: {}}},
 		Config:           &container.Config{Image: spec.Image, Cmd: spec.Command, Env: spec.Env, WorkingDir: spec.WorkingDir, User: spec.User, Labels: labels},
-		HostConfig:       &container.HostConfig{CapDrop: []string{"ALL"}, SecurityOpt: []string{"no-new-privileges:true"}, NetworkMode: container.NetworkMode(buildNetwork), Resources: container.Resources{Memory: e.opts.MemoryLimit, NanoCPUs: int64(e.opts.CPUs * 1e9)}},
+		HostConfig:       &container.HostConfig{CapDrop: []string{"ALL"}, SecurityOpt: []string{"no-new-privileges:true"}, NetworkMode: container.NetworkMode(buildNetwork), Resources: container.Resources{Memory: resources.MemoryLimit, NanoCPUs: int64(resources.CPUs * 1e9)}},
 	})
 	return Handle(r.ID), err
 }

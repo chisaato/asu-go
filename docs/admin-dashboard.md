@@ -91,19 +91,15 @@
   - 点击“立即构建”，自动打开终端弹窗展示构建全过程。
 
 ### 3.6 运行时可调设置 (Runtime Settings)
-- 系统设置页的“构建超时”可在后台直接修改，无需重启服务：
-  - `GET /admin/api/settings/job-timeout`：返回 `{"job_timeout":"15m0s","configured":true}`；`configured=false` 表示尚未在数据库设置，使用 YAML 的 `queue.job_timeout` 默认值。
-  - `PUT /admin/api/settings/job-timeout`，请求体 `{"job_timeout":"15m"}`，值为正数 Go duration 字符串。
-  - 值持久化在 SQLite 的 `kv` 表（`settings.job_timeout`），**每次发起构建时重新读取**并对该次构建生效；Runner 启动时持有的配置值仅作为播种默认值与查询失败的回退。
-  - 超出超时的构建被终止并标记 `timeout`；每次构建的“作业开始”日志会带上 `job_timeout` 字段，便于核对实际生效值。
+- 动态配置统一存放在 SQLite `kv` 表，键名即注册表键（如 `queue.job_timeout`、`build.default_rootfs_size_mb`），类型、默认值与校验由 `internal/settings` 注册表定义。修改后按使用点读取：构建参数在每次构建时生效，OIDC 在每次登录请求时生效。超出 `queue.job_timeout` 的构建会被终止并标记超时，每次构建的“作业开始”日志带有实际生效的 `job_timeout` 字段。
+- **注册表 API**（设置页使用）：
+  - `GET /admin/api/settings/registry/schema` 返回 `{"sections":[{"id","title","fields":[{"key","label","description","kind","default","options","min","max","unit","stage","secret"}]}]}`；`kind` 为 `string/int/float/bool/duration/string_list/mirror_list`，`stage` 为 `immediate/next_build/restart`。
+  - `GET /admin/api/settings/registry/values` 返回 `{"revision","values","effective","defaults","secrets_set","invalid"}`；时长一律是 Go duration 字符串，secret 字段不回显，只报告是否已设置。
+  - `PUT /admin/api/settings/registry/values` 请求体 `{"values":{...},"reset":["key"],"revision":"..."}`：逐键校验类型与取值；`revision` 与当前不一致时返回 409 并附带最新状态，避免多标签页互相覆盖。
+  - `GET /admin/api/settings/registry/startup` 返回只读的启动期配置（监听地址、数据目录、驱动、日志、会话密钥是否设置等），需编辑 YAML 并重启。
+- **API Token**：`GET/POST /admin/api/tokens`、`DELETE /admin/api/tokens/{id}` 管理当前账号的 Bearer Token（`asu_` 前缀，明文只在创建时返回一次，库中只存 SHA-256），见 docs/data-model.md。
 - **单次覆盖**：任务列表的“重试”与“诊断重放”对话框可填写 `job_timeout`（Go duration，留空用全局值），一并支持 `verbose`、`keep_container`、`image_tag`、`pull_policy`、`skip_limits`。该值随重放任务存入 `jobs.options`，优先级高于全局设置；公开构建 API 不提供此参数（与原版 ASU 协议保持一致）。
-- **配置覆盖（重启生效）**：`GET/PUT /admin/api/settings/config` 读写存在 `kv.config.overlay` 的部分配置（YAML/JSON 片段），启动时叠加到磁盘配置并重新校验。只允许白名单字段（server.default_distro/cors、admin TTL/OIDC、queue、build、cleaner、runtime 的时长与策略、runner、metadata、diagnostics）；`log.*`、`data_dir`、`server.listen`、各类 driver/socket、`admin.users/secret/token` 不可覆盖——它们在 logger/DB 打开后才生效，覆盖会造成状态分裂或压过 flag/环境变量优先级。
-- **结构化配置覆盖**：设置页使用结构化接口而非 YAML 文本框，旧的文本端点保留兼容。
-  - `GET /admin/api/settings/overlay` 返回 `{"configured":true,"values":{...},"effective":{...},"secrets_set":["admin.oidc.client_secret"],"schema":{"sections":[...]}}`。`values` 只含已保存的稀疏覆盖；`effective` 是当前进程的生效值（含默认值，新保存的覆盖需重启后才反映）；`schema` 描述分组、字段类型、可选值、单位、范围以及由其他卡片管理的字段。Secret 字段不回显：`values` 中省略，`secrets_set` 只列出是否已设置，`effective` 中置空。
-  - `PUT /admin/api/settings/overlay` 请求体 `{"values":{"queue.max_concurrent_builds":4,...}}`，整体替换覆盖内容：未出现的字段即被移除，`null` 视为未设置；Secret 字段缺失或为空字符串时保留旧值。未知路径、`queue.job_timeout`（由「构建超时」卡片管理）、类型或取值非法均返回 422。
-  - `DELETE /admin/api/settings/overlay` 删除覆盖，返回 `{"configured":false}`。
-  - 旧覆盖中若含 `queue.job_timeout`，仍会在 `values` 中显示，但下次通过结构化接口保存时会被移除，应改用 `/settings/job-timeout`。
-- **数据库缺失即拒绝启动**：`asu serve` 要求数据库文件已存在，缺失时直接失败并提示先执行 `asu db migrate`，不会以空库重新开放 OOBE。
+- **一次性导入**：`asu config import` 把 YAML 显式值、旧 `config.overlay` 与旧 `settings.job_timeout` 合并写入 `kv`（优先级 job_timeout > overlay > YAML），写入前用 `VACUUM INTO` 备份；`asu config export` 反向输出掩码后的 YAML。旧端点 `/settings/config`、`/settings/overlay`、`/settings/job-timeout`、`/settings/build-defaults` 已移除。
 
 ---
 

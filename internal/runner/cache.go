@@ -50,12 +50,19 @@ func packageName(name string) bool {
 	return name != "" && !strings.ContainsAny(name, "/\\\x00") && !strings.Contains(name, "..") && (strings.HasSuffix(name, ".apk") || strings.HasSuffix(name, ".ipk"))
 }
 
-func (c *PackageCache) usable(j Job) bool {
+// SetMaxBytes 在运行中调整缓存上限，下次 Sweep 生效。
+func (c *PackageCache) SetMaxBytes(maxBytes int64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.MaxBytes = maxBytes
+}
+
+func (c *PackageCache) usable(j Job, enabled bool) bool {
 	reason := ""
 	if c == nil {
 		return false
 	}
-	if !c.Enabled {
+	if !enabled {
 		reason = "disabled"
 	} else if len(j.Repositories) > 0 {
 		reason = "custom_repos"

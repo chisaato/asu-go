@@ -39,13 +39,13 @@ function removeRow(index: number) {
       <UInput
         v-model="row.from"
         placeholder="源前缀，以 / 结尾，如 https://downloads.openwrt.org/"
-        class="h-10 w-full font-mono text-xs"
+        class="h-11 w-full font-mono text-xs sm:h-10"
         @update:model-value="commit"
       />
       <UInput
         v-model="row.to"
         placeholder="镜像前缀，以 / 结尾，如 https://mirror.example.org/"
-        class="h-10 w-full font-mono text-xs"
+        class="h-11 w-full font-mono text-xs sm:h-10"
         @update:model-value="commit"
       />
       <UButton
@@ -53,12 +53,12 @@ function removeRow(index: number) {
         variant="ghost"
         icon="i-lucide-trash-2"
         aria-label="删除该镜像"
-        class="h-10 justify-self-start sm:justify-self-auto"
+        class="h-11 justify-self-start sm:h-10 sm:justify-self-auto"
         @click="removeRow(index)"
       />
     </div>
     <div class="flex flex-wrap items-center gap-2">
-      <UButton color="neutral" variant="outline" size="sm" icon="i-lucide-plus" @click="addRow">
+      <UButton color="neutral" variant="outline" size="sm" icon="i-lucide-plus" class="min-h-11 sm:min-h-8" @click="addRow">
         添加镜像
       </UButton>
       <span class="text-xs text-muted">源与镜像前缀都应以 / 结尾。</span>

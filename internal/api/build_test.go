@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -46,6 +47,16 @@ func (buildMetadata) Targets(context.Context, string, string) (map[string]any, e
 }
 func (buildMetadata) Packages(context.Context, string, string, string) (map[string]string, error) {
 	return map[string]string{}, nil
+}
+
+// fakeBuildDefaults 模拟运行时可调的构建参数。
+type fakeBuildDefaults struct {
+	rootfs, kernel int
+	err            error
+}
+
+func (f fakeBuildDefaults) BuildDefaults(context.Context) (int, int, error) {
+	return f.rootfs, f.kernel, f.err
 }
 
 type artifactRuntime struct {
@@ -767,5 +778,35 @@ func TestBuildDefaultRootfsSize(t *testing.T) {
 	_, explicit := submit(h, `{"version":"24.10.0","target":"x86/64","profile":"generic","rootfs_size_mb":256}`)
 	if explicit.RootfsSizeMB == nil || *explicit.RootfsSizeMB != 256 {
 		t.Fatalf("显式请求应优先: %v", explicit.RootfsSizeMB)
+	}
+
+	provider := newBuildHarness(t, func(o *queue.Options) {
+		o.DefaultRootfsSizeMB = 512
+		o.BuildDefaults = fakeBuildDefaults{rootfs: 768, kernel: 64}
+	})
+	providerHash, providerReq := submit(provider, body)
+	if providerReq.RootfsSizeMB == nil || *providerReq.RootfsSizeMB != 768 {
+		t.Fatalf("provider 应优先于静态值: %v", providerReq.RootfsSizeMB)
+	}
+	if providerHash == defaultHash {
+		t.Fatal("provider 注入的值应改变 request_hash")
+	}
+
+	fallback := newBuildHarness(t, func(o *queue.Options) {
+		o.DefaultRootfsSizeMB = 512
+		o.BuildDefaults = fakeBuildDefaults{err: errors.New("boom")}
+	})
+	_, fallbackReq := submit(fallback, body)
+	if fallbackReq.RootfsSizeMB == nil || *fallbackReq.RootfsSizeMB != 512 {
+		t.Fatalf("provider 报错应回退静态值: %v", fallbackReq.RootfsSizeMB)
+	}
+
+	zero := newBuildHarness(t, func(o *queue.Options) {
+		o.DefaultRootfsSizeMB = 512
+		o.BuildDefaults = fakeBuildDefaults{}
+	})
+	_, zeroReq := submit(zero, body)
+	if zeroReq.RootfsSizeMB != nil {
+		t.Fatalf("provider 返回 0 时不应注入: %v", zeroReq.RootfsSizeMB)
 	}
 }

@@ -19,10 +19,22 @@ type Scavenger struct {
 	KeepContainerTTL time.Duration
 	// MaxKept=0 表示不保留。配置层提供默认值 3。
 	MaxKept int
+	// Settings 非空时每轮读取间隔与保留参数；失败回退上面的静态值。
+	Settings SettingsProvider
+}
+
+// snapshot 读取一次动态配置；provider 未配置或失败时沿用静态字段。
+func (s *Scavenger) snapshot(ctx context.Context) SettingsSnapshot {
+	return loadSettings(ctx, s.Settings, SettingsSnapshot{
+		ScavengerInterval: s.Interval,
+		KeepContainerTTL:  s.KeepContainerTTL,
+		MaxKept:           s.MaxKept,
+	}, s.Logger)
 }
 
 func (s *Scavenger) Sweep(ctx context.Context) (err error) {
 	started := time.Now()
+	snapshot := s.snapshot(ctx)
 	found, removed, scanned := 0, 0, 0
 	defer func() {
 		log := logging.OrNop(s.Logger).With(zap.String("component", "scavenger"))
@@ -45,7 +57,7 @@ func (s *Scavenger) Sweep(ctx context.Context) (err error) {
 	if err != nil {
 		return err
 	}
-	ttl := s.KeepContainerTTL
+	ttl := snapshot.KeepContainerTTL
 	if ttl <= 0 {
 		ttl = time.Hour
 	}
@@ -81,7 +93,7 @@ func (s *Scavenger) Sweep(ctx context.Context) (err error) {
 		}
 		return a.After(b)
 	})
-	limit := max(s.MaxKept, 0)
+	limit := max(snapshot.MaxKept, 0)
 	if len(kept) > limit {
 		cleanup = append(cleanup, kept[limit:]...)
 	}
@@ -113,8 +125,9 @@ func activeTask(tasks []Task, state runtime.State) bool {
 }
 
 // Run 启动立即回收一次，之后周期执行；没有脱离调用方的协程。
+// 间隔每轮从运行时配置读取，调整后无需重启。
 func (s *Scavenger) Run(ctx context.Context) error {
-	interval := s.Interval
+	interval := s.snapshot(ctx).ScavengerInterval
 	if interval <= 0 {
 		interval = 5 * time.Minute
 	}
@@ -131,6 +144,10 @@ func (s *Scavenger) Run(ctx context.Context) error {
 		case <-ctx.Done():
 			return nil
 		case <-ticker.C:
+			if next := s.snapshot(ctx).ScavengerInterval; next > 0 && next != interval {
+				interval = next
+				ticker.Reset(interval)
+			}
 		}
 	}
 }

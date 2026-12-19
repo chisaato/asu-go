@@ -93,9 +93,10 @@ func TestDefaultSchemaMetadata(t *testing.T) {
 			}
 		}
 	}
-	timeout, ok := fields["queue.job_timeout"]
-	if !ok || timeout.ManagedBy != "job-timeout" {
-		t.Errorf("queue.job_timeout 应由 job-timeout 管理: %+v", timeout)
+	for _, path := range []string{"queue.job_timeout", "build.default_rootfs_size_mb", "build.default_kernel_size_mb"} {
+		if field, ok := fields[path]; !ok || field.ManagedBy != "build-defaults" {
+			t.Errorf("%s 应由 build-defaults 管理: %+v", path, field)
+		}
 	}
 	secret, ok := fields["admin.oidc.client_secret"]
 	if !ok || !secret.Secret || secret.Type != "secret" {

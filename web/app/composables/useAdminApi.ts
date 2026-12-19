@@ -11,7 +11,7 @@ export interface RequestOptions {
 export interface ApiError {
   status?: number
   statusCode?: number
-  data?: { detail?: string }
+  data?: { detail?: string, error?: string }
   message?: string
   requestId?: string
 }
@@ -103,6 +103,6 @@ export function getHttpStatus(error: unknown): number | undefined {
 
 export function getApiErrorMessage(error: unknown, fallback = '操作失败，请稍后重试'): string {
   if (typeof error !== 'object' || error === null) return fallback
-  const err = error as { data?: { detail?: string }, message?: string }
-  return err.data?.detail || err.message || fallback
+  const err = error as { data?: { detail?: string, error?: string }, message?: string }
+  return err.data?.detail || err.data?.error || err.message || fallback
 }

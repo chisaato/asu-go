@@ -10,10 +10,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/gin-gonic/gin"
 	"github.com/chisaato/asu-go/internal/admin"
 	"github.com/chisaato/asu-go/internal/db"
 	"github.com/chisaato/asu-go/internal/sources"
+	"github.com/gin-gonic/gin"
 )
 
 func TestSourceCommandsHTTP(t *testing.T) {

@@ -53,10 +53,10 @@ function handleCancel() {
 
     <template #footer>
       <div class="flex w-full items-center justify-end gap-2">
-        <UButton color="neutral" variant="ghost" :disabled="props.loading" class="min-h-10" @click="handleCancel">
+        <UButton color="neutral" variant="ghost" :disabled="props.loading" class="min-h-11 sm:min-h-10" @click="handleCancel">
           {{ props.cancelText }}
         </UButton>
-        <UButton :color="props.danger ? 'error' : 'primary'" :loading="props.loading" class="min-h-10" @click="handleConfirm">
+        <UButton :color="props.danger ? 'error' : 'primary'" :loading="props.loading" class="min-h-11 sm:min-h-10" @click="handleConfirm">
           {{ props.confirmText }}
         </UButton>
       </div>

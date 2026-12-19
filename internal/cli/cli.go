@@ -43,6 +43,7 @@ func NewCommand() *cobra.Command {
 		},
 	}
 	configCmd := &cobra.Command{Use: "config", Short: "配置管理"}
+	configCmd.AddCommand(newConfigImportCommand(load, &path), newConfigExportCommand(load))
 	configCmd.AddCommand(&cobra.Command{Use: "check", Short: "校验并打印生效配置", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			cfg, err := load(cmd)

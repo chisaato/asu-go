@@ -54,14 +54,14 @@ function changeUnit(value: unknown) {
       :increment="false"
       :decrement="false"
       placeholder="0"
-      class="h-10 w-full font-mono tabular-nums"
+      class="h-11 w-full font-mono tabular-nums sm:h-10"
       @update:model-value="commit"
     />
     <USelect
       :model-value="unit"
       :items="[...DURATION_UNITS]"
       size="lg"
-      class="h-10 w-full"
+      class="h-11 w-full sm:h-10"
       @update:model-value="changeUnit"
     />
   </div>

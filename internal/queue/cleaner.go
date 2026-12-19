@@ -25,6 +25,8 @@ type Cleaner struct {
 	Now                   func() time.Time
 	Logger                *zap.Logger
 	PackageCache          interface{ Sweep(context.Context) error }
+	// Settings 非空时每轮读取清理间隔、孤儿宽限期与包缓存上限。
+	Settings SettingsProvider
 }
 
 func (c *Cleaner) now() time.Time {
@@ -40,9 +42,32 @@ func (c *Cleaner) warn(id string, err error) {
 	}
 }
 
+// settings 读取清理相关的动态配置；未配置或失败时回退静态值。
+func (c *Cleaner) settings(ctx context.Context) SettingsSnapshot {
+	snapshot := SettingsSnapshot{CleanerInterval: c.Interval, CleanerOrphanGrace: c.OrphanGrace}
+	if c.Settings == nil {
+		return snapshot
+	}
+	value, err := c.Settings.Settings(ctx)
+	if err != nil {
+		logging.OrNop(c.Logger).Warn("读取清理配置失败，回退到启动配置", zap.String("component", "cleaner"), zap.Error(err))
+		return snapshot
+	}
+	if value.CleanerInterval > 0 {
+		snapshot.CleanerInterval = value.CleanerInterval
+	}
+	if value.CleanerOrphanGrace > 0 {
+		snapshot.CleanerOrphanGrace = value.CleanerOrphanGrace
+	}
+	snapshot.CacheMaxSizeGB = value.CacheMaxSizeGB
+	return snapshot
+}
+
 // Run 启动立即扫描；单项失败不终止服务，取消由 serve 的 errgroup 传播。
+// 清理间隔每轮从运行时配置读取，调整后无需重启。
 func (c *Cleaner) Run(ctx context.Context) error {
-	interval := c.Interval
+	snapshot := c.settings(ctx)
+	interval := snapshot.CleanerInterval
 	if interval <= 0 {
 		interval = 10 * time.Minute
 	}
@@ -54,6 +79,10 @@ func (c *Cleaner) Run(ctx context.Context) error {
 		case <-ctx.Done():
 			return nil
 		case <-ticker.C:
+			if next := c.settings(ctx).CleanerInterval; next > 0 && next != interval {
+				interval = next
+				ticker.Reset(interval)
+			}
 			c.warn("", c.Sweep(ctx))
 		}
 	}
@@ -86,7 +115,13 @@ func (c *Cleaner) removeArtifacts(ctx context.Context, id string) error {
 }
 
 func (c *Cleaner) Sweep(ctx context.Context) (err error) {
+	snapshot := c.settings(ctx)
 	if c.PackageCache != nil {
+		if c.Settings != nil {
+			if setter, ok := c.PackageCache.(interface{ SetMaxBytes(int64) }); ok {
+				setter.SetMaxBytes(snapshot.CacheMaxSizeGB * (1 << 30))
+			}
+		}
 		c.warn("", c.PackageCache.Sweep(ctx))
 	}
 	c.Jobs.mu.Lock()
@@ -158,7 +193,7 @@ func (c *Cleaner) Sweep(ctx context.Context) (err error) {
 			removed++
 		}
 	}
-	orphanRemoved, err := c.orphans(ctx, now)
+	orphanRemoved, err := c.orphans(ctx, now, snapshot.CleanerOrphanGrace)
 	removed += orphanRemoved
 	return err
 }
@@ -170,7 +205,7 @@ func (c *Cleaner) usage(ctx context.Context) (int64, error) {
 	return public + diagnostics + logs, errors.Join(err, diagnosticsErr, logsErr)
 }
 
-func (c *Cleaner) orphans(ctx context.Context, now time.Time) (int, error) {
+func (c *Cleaner) orphans(ctx context.Context, now time.Time, grace time.Duration) (int, error) {
 	removed := 0
 	entries, err := os.ReadDir(c.StoreDir)
 	if errors.Is(err, os.ErrNotExist) {
@@ -179,7 +214,6 @@ func (c *Cleaner) orphans(ctx context.Context, now time.Time) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	grace := c.OrphanGrace
 	if grace <= 0 {
 		grace = time.Hour
 	}

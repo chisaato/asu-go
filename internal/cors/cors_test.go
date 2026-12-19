@@ -1,13 +1,16 @@
 package cors
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
-	"github.com/gin-gonic/gin"
 	"github.com/chisaato/asu-go/internal/config"
+	"github.com/chisaato/asu-go/internal/settings"
+	"github.com/gin-gonic/gin"
 )
 
 func TestMiddleware(t *testing.T) {
@@ -123,5 +126,54 @@ func TestOrdinaryOptions(t *testing.T) {
 		if response.Code != http.StatusAccepted {
 			t.Fatalf("非预检 OPTIONS 被拦截: %d", response.Code)
 		}
+	}
+}
+
+type fakeServerSettings struct {
+	mu    sync.Mutex
+	value settings.ServerSettings
+	err   error
+	calls int
+}
+
+func (f *fakeServerSettings) Server(context.Context) (settings.ServerSettings, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls++
+	return f.value, f.err
+}
+func (f *fakeServerSettings) set(value settings.ServerSettings) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.value = value
+}
+
+func TestOriginsReadPerRequest(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	provider := &fakeServerSettings{value: settings.ServerSettings{PublicOrigins: []string{"https://one.example"}}}
+	router := gin.New()
+	router.Use(NewWithSettings(config.CORS{}, provider))
+	router.GET("/api/v1/ping", func(c *gin.Context) { c.Status(http.StatusNoContent) })
+	request := func(origin string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodGet, "/api/v1/ping", nil)
+		r.Header.Set("Origin", origin)
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, r)
+		return w
+	}
+	if w := request("https://one.example"); w.Header().Get("Access-Control-Allow-Origin") != "https://one.example" {
+		t.Fatalf("首次来源未生效: %v", w.Header())
+	}
+	if w := request("https://two.example"); w.Header().Get("Access-Control-Allow-Origin") != "" {
+		t.Fatalf("未配置来源不应放行: %v", w.Header())
+	}
+	// 同一中间件在两次请求之间改值，第二次立即生效。
+	provider.set(settings.ServerSettings{PublicOrigins: []string{"https://two.example"}})
+	if w := request("https://two.example"); w.Header().Get("Access-Control-Allow-Origin") != "https://two.example" {
+		t.Fatalf("新来源未生效: %v", w.Header())
+	}
+	provider.set(settings.ServerSettings{PublicOrigins: []string{"*"}})
+	if w := request("https://any.example"); w.Header().Get("Access-Control-Allow-Origin") != "*" {
+		t.Fatalf("通配符未生效: %v", w.Header())
 	}
 }

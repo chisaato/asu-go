@@ -54,24 +54,19 @@ func runServe(parent context.Context, cfg config.Config) error {
 	if err := database.Migrate(ctx); err != nil {
 		return err
 	}
-	settingsStore := &settings.Store{DB: database.DB}
-	if raw, ok, err := settingsStore.Config(ctx); err != nil {
-		return fmt.Errorf("读取配置覆盖: %w", err)
-	} else if ok {
-		if err := config.OverlayChecked(&cfg, raw); err != nil {
-			return fmt.Errorf("叠加后的配置无效: %w", err)
-		}
-		logger.Info("已应用 SQLite 配置覆盖", zap.String("component", "server"))
-	}
-	if err := settingsStore.EnsureJobTimeout(ctx, cfg.Queue.JobTimeout); err != nil {
-		return fmt.Errorf("初始化构建超时设置: %w", err)
-	}
+	settingsProvider := settings.NewProvider(database.DB)
 	catalog := sources.NewStore(database)
 	if err := catalog.SeedDefaults(ctx); err != nil {
 		return err
 	}
 	_ = catalog.PruneObsolete(ctx)
-	if err := api.ValidateCatalog(ctx, catalog, cfg.Server.DefaultDistro); err != nil {
+	defaultDistro := cfg.Server.DefaultDistro
+	if serverSettings, err := settingsProvider.Server(ctx); err == nil {
+		defaultDistro = serverSettings.DefaultDistro
+	} else {
+		logger.Warn("读取服务设置失败，回退到启动配置", zap.String("component", "settings"), zap.Error(err))
+	}
+	if err := api.ValidateCatalog(ctx, catalog, defaultDistro); err != nil {
 		return err
 	}
 	gin.SetMode(gin.ReleaseMode)
@@ -86,17 +81,17 @@ func runServe(parent context.Context, cfg config.Config) error {
 		c.Next()
 	})
 	router.Use(httplog.HTTP(logger))
-	router.Use(api.DistroScope(catalog, cfg.Server.DefaultDistro))
-	router.Use(cors.New(cfg.Server.CORS))
+	router.Use(api.DistroScopeWithSettings(catalog, cfg.Server.DefaultDistro, settingsProvider))
+	router.Use(cors.NewWithSettings(cfg.Server.CORS, settingsProvider))
 	public := []gin.IRouter{router, router.Group("/:distro")}
 	webui.Register(router)
-	adminGroup, err := admin.RegisterAuth(router, cfg.Admin, logger, admin.WithDataDir(cfg.DataDir), admin.WithDB(database.DB))
+	adminGroup, err := admin.RegisterAuth(router, cfg.Admin, logger, admin.WithDataDir(cfg.DataDir), admin.WithDB(database.DB), admin.WithAuthSettings(settingsProvider))
 	if err != nil {
 		return err
 	}
 	admin.RegisterSources(adminGroup, catalog)
 	upstream := metadata.NewClient("asu-go/" + Version)
-	metadataCache := &metadata.Cache{Dir: cfg.DataDir, TTL: cfg.Metadata.CacheTTL, Client: upstream, Logger: logger.With(zap.String("component", "metadata-cache"))}
+	metadataCache := &metadata.Cache{Dir: cfg.DataDir, TTL: cfg.Metadata.CacheTTL, Client: upstream, Logger: logger.With(zap.String("component", "metadata-cache")), Settings: metadataSettings{settingsProvider}}
 	meta := &metadata.Service{Store: catalog, Client: upstream, Version: Version, Cache: metadataCache}
 	for _, routes := range public {
 		api.RegisterMetadata(routes, meta)
@@ -106,7 +101,7 @@ func runServe(parent context.Context, cfg config.Config) error {
 		return fmt.Errorf("日志 Hub: %w", err)
 	}
 	defer func() { _ = hub.Close() }()
-	rt, err := runtime.Open(cfg.Runtime.Driver, runtime.Options{Logger: logger, Socket: cfg.Runtime.Socket, MemoryLimit: cfg.Runtime.MemoryLimit, CPUs: cfg.Runtime.CPUs, PullPolicy: cfg.Runtime.PullPolicy})
+	rt, err := runtime.Open(cfg.Runtime.Driver, runtime.Options{Logger: logger, Socket: cfg.Runtime.Socket, MemoryLimit: cfg.Runtime.MemoryLimit, CPUs: cfg.Runtime.CPUs, PullPolicy: cfg.Runtime.PullPolicy, Settings: runtimeSettings{settingsProvider}})
 	if err != nil {
 		return err
 	}
@@ -115,7 +110,7 @@ func runServe(parent context.Context, cfg config.Config) error {
 		return err
 	}
 	packageCache := &runner.PackageCache{Enabled: cfg.Runner.Cache.Enabled, Dir: cfg.CacheDir(), MaxBytes: cfg.Runner.Cache.MaxSizeGB * (1 << 30), Logger: logger}
-	buildRunner := &runner.Runner{Logger: logger, Runtime: rt, Hub: hub, JobTimeout: cfg.Queue.JobTimeout, JobTimeoutProvider: settingsStore, RollingRecheck: cfg.Runtime.RollingRecheck, Verbose: cfg.Runner.Verbose, Cache: packageCache}
+	buildRunner := &runner.Runner{Logger: logger, Runtime: rt, Hub: hub, JobTimeout: cfg.Queue.JobTimeout, RollingRecheck: cfg.Runtime.RollingRecheck, Verbose: cfg.Runner.Verbose, Cache: packageCache, Settings: runnerSettings{settingsProvider}}
 	for _, mirror := range cfg.Runner.Mirrors {
 		buildRunner.Mirrors = append(buildRunner.Mirrors, runner.Mirror{From: mirror.From, To: mirror.To})
 	}
@@ -125,20 +120,20 @@ func runServe(parent context.Context, cfg config.Config) error {
 		Limits:              buildreq.Limits{AllowDefaults: cfg.Build.AllowDefaults, MaxDefaultsLength: cfg.Build.MaxDefaultsLength, MaxCustomRootfsSizeMB: cfg.Build.MaxCustomRootfsSizeMB, RepositoryAllowList: cfg.Build.RepositoryAllowList},
 		DefaultRootfsSizeMB: cfg.Build.DefaultRootfsSizeMB,
 		DefaultKernelSizeMB: cfg.Build.DefaultKernelSizeMB,
+		Settings:            queueSettings{settingsProvider},
 	})
 	logService := stream.Service{Hub: hub, Jobs: jobs}
 	admin.RegisterLogs(adminGroup, logService)
 	admin.RegisterEvents(adminGroup, jobs, rt, &cfg, logService)
 	admin.RegisterOverview(adminGroup, jobs, rt, &cfg)
 	admin.RegisterSettings(adminGroup, &cfg, rt)
-	admin.RegisterSettingsWrite(adminGroup, settingsStore, cfg.Queue.JobTimeout)
-	admin.RegisterConfigSettings(adminGroup, settingsStore, &cfg)
+	admin.RegisterRegistrySettings(adminGroup, &cfg, settingsProvider)
 	artifactStore := &store.Local{Dir: cfg.StoreDir(), Logger: logger}
 	jobs.Publisher = artifactStore
 	for _, routes := range public {
 		api.RegisterStore(routes, artifactStore, jobs.StoreVisible)
 	}
-	cleaner := &queue.Cleaner{Jobs: jobs, Store: artifactStore, StoreDir: cfg.StoreDir(), Interval: cfg.Cleaner.Interval, OrphanGrace: cfg.Cleaner.OrphanGrace, Logger: logger.With(zap.String("component", "cleaner")), PackageCache: packageCache}
+	cleaner := &queue.Cleaner{Jobs: jobs, Store: artifactStore, StoreDir: cfg.StoreDir(), Interval: cfg.Cleaner.Interval, OrphanGrace: cfg.Cleaner.OrphanGrace, Logger: logger.With(zap.String("component", "cleaner")), PackageCache: packageCache, Settings: queueSettings{settingsProvider}}
 	admin.RegisterStore(adminGroup, cleaner)
 	admin.RegisterJobs(adminGroup, jobs)
 	for _, routes := range public {
@@ -163,9 +158,9 @@ func runServe(parent context.Context, cfg config.Config) error {
 	group, groupCtx := errgroup.WithContext(ctx)
 	group.Go(func() error { return cleaner.Run(groupCtx) })
 	group.Go(func() error { return jobs.Run(groupCtx) })
-	scavenger := &runner.Scavenger{Logger: logger, Runtime: rt, Jobs: jobs, Interval: cfg.Runtime.ScavengerInterval, KeepContainerTTL: cfg.Diagnostics.KeepContainerTTL, MaxKept: cfg.Diagnostics.MaxKept}
+	scavenger := &runner.Scavenger{Logger: logger, Runtime: rt, Jobs: jobs, Interval: cfg.Runtime.ScavengerInterval, KeepContainerTTL: cfg.Diagnostics.KeepContainerTTL, MaxKept: cfg.Diagnostics.MaxKept, Settings: runnerSettings{settingsProvider}}
 	group.Go(func() error { return scavenger.Run(groupCtx) })
-	syncer := &metadata.Syncer{Store: catalog, Client: upstream, Logger: logger.With(zap.String("component", "metadata"))}
+	syncer := &metadata.Syncer{Store: catalog, Client: upstream, Logger: logger.With(zap.String("component", "metadata")), Settings: metadataSettings{settingsProvider}}
 	group.Go(func() error { return syncer.Run(groupCtx, cfg.Metadata.RefreshInterval) })
 	group.Go(func() error {
 		logger.Info("服务已启动", zap.String("component", "server"), zap.String("listen", listener.Addr().String()))

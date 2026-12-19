@@ -137,6 +137,34 @@ export function toGoDuration(amount: number, unit: DurationUnit): string {
   return msToGoDuration(amount * UNIT_MS[unit])
 }
 
+export interface BuildDefaultsData {
+  job_timeout: string
+  default_rootfs_size_mb: number
+  default_kernel_size_mb: number
+}
+
+export interface BuildDefaultsErrors {
+  job_timeout?: string
+  default_rootfs_size_mb?: string
+  default_kernel_size_mb?: string
+}
+
+// validateBuildDefaults 在提交前做本地校验；maxRootfsSizeMb 取自生效配置，可省略。
+export function validateBuildDefaults(input: BuildDefaultsData, maxRootfsSizeMb?: number): BuildDefaultsErrors {
+  const errors: BuildDefaultsErrors = {}
+  const timeout = parseDuration(input.job_timeout)
+  if (timeout === null || timeout <= 0) errors.job_timeout = '构建超时必须为正的时长，例如 30m'
+  if (!Number.isInteger(input.default_rootfs_size_mb) || input.default_rootfs_size_mb < 0) {
+    errors.default_rootfs_size_mb = '必须为 0 或正整数'
+  } else if (maxRootfsSizeMb !== undefined && maxRootfsSizeMb > 0 && input.default_rootfs_size_mb > maxRootfsSizeMb) {
+    errors.default_rootfs_size_mb = `不得超过 ${maxRootfsSizeMb} MB`
+  }
+  if (!Number.isInteger(input.default_kernel_size_mb) || input.default_kernel_size_mb < 0) {
+    errors.default_kernel_size_mb = '必须为 0 或正整数'
+  }
+  return errors
+}
+
 export function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

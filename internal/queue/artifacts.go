@@ -158,12 +158,13 @@ func (q *SQLite) Complete(ctx context.Context, id string, result runner.Result, 
 		_ = os.RemoveAll(result.ArtifactDir)
 	}
 	status, detail, message := "done", "done", ""
-	ttl := q.ttl(r)
+	buildSettings := q.settings(ctx)
+	ttl := q.ttl(r, buildSettings)
 	if runErr != nil {
 		status = "failed"
 		detail = "Error while building firmware. See stdout/stderr"
 		message = runErr.Error()
-		ttl = q.Options.BuildFailureTTL
+		ttl = buildSettings.BuildFailureTTL
 		var failure *runner.Error
 		if errors.As(runErr, &failure) {
 			message = failure.Tail
@@ -200,7 +201,7 @@ func (q *SQLite) Complete(ctx context.Context, id string, result runner.Result, 
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	changed, err := tx.ExecContext(ctx, `UPDATE jobs SET status=?,stage=?,detail=?,error=?,result=?,stages=?,finished_at=?,expires_at=?,purge_at=? WHERE request_hash=? AND status='running'`, status, status, detail, message, string(data), string(stages), now, now.Add(ttl), now.Add(q.Options.Retention), id)
+	changed, err := tx.ExecContext(ctx, `UPDATE jobs SET status=?,stage=?,detail=?,error=?,result=?,stages=?,finished_at=?,expires_at=?,purge_at=? WHERE request_hash=? AND status='running'`, status, status, detail, message, string(data), string(stages), now, now.Add(ttl), now.Add(buildSettings.Retention), id)
 	if err != nil {
 		return err
 	}

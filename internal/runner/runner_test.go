@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -330,5 +331,118 @@ func TestScriptKernelSize(t *testing.T) {
 		if got := strings.Contains(script, snippet); got != tc.want {
 			t.Fatalf("size=%d: 包含改写片段=%v, 期望 %v", tc.size, got, tc.want)
 		}
+	}
+}
+
+// fakeRunnerSettings 允许运行中修改返回值，证明每次调用都重新读取。
+type fakeRunnerSettings struct {
+	mu    sync.Mutex
+	value SettingsSnapshot
+	err   error
+	calls int
+}
+
+func (f *fakeRunnerSettings) Settings(context.Context) (SettingsSnapshot, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls++
+	return f.value, f.err
+}
+func (f *fakeRunnerSettings) set(value SettingsSnapshot) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.value = value
+}
+func (f *fakeRunnerSettings) callCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.calls
+}
+
+func TestLoadSettingsFallback(t *testing.T) {
+	fallback := SettingsSnapshot{Verbose: true, JobTimeout: time.Minute, MaxKept: 3}
+	got := loadSettings(context.Background(), &fakeRunnerSettings{err: errors.New("boom")}, fallback, nil)
+	if !reflect.DeepEqual(got, fallback) {
+		t.Fatalf("读取失败应回退: %+v", got)
+	}
+	got = loadSettings(context.Background(), &fakeRunnerSettings{value: SettingsSnapshot{JobTimeout: 5 * time.Minute, MaxKept: 1}}, fallback, nil)
+	if got.Verbose || got.JobTimeout != 5*time.Minute || got.MaxKept != 1 || got.Mirrors != nil {
+		t.Fatalf("应使用 provider 值: %+v", got)
+	}
+}
+
+func TestRunnerReadsSettingsPerBuild(t *testing.T) {
+	plan := runtime.FakePlan{Archives: map[string][]byte{"/builder/job": tarData(t, "job/firmware.bin", "image", tar.TypeReg)}}
+	r, rt, j := setupRunner(t, plan)
+	provider := &fakeRunnerSettings{value: SettingsSnapshot{Verbose: true, Mirrors: []Mirror{{From: "https://a/", To: "https://b/"}}, CacheEnabled: true}}
+	r.Settings = provider
+	j.ArtifactDir = t.TempDir()
+	if _, err := r.Run(context.Background(), j); err != nil {
+		t.Fatal(err)
+	}
+	script := rt.spec.Command[2]
+	if !strings.Contains(script, " V=s") || !strings.Contains(script, "https://a/") {
+		t.Fatalf("首次构建应使用 provider 值: %s", script)
+	}
+
+	provider.set(SettingsSnapshot{Verbose: false, Mirrors: nil, CacheEnabled: false})
+	j.ArtifactDir = t.TempDir()
+	if _, err := r.Run(context.Background(), j); err != nil {
+		t.Fatal(err)
+	}
+	script = rt.spec.Command[2]
+	if strings.Contains(script, " V=s") || strings.Contains(script, "https://a/") {
+		t.Fatalf("第二次构建应使用新值: %s", script)
+	}
+	if provider.callCount() < 2 {
+		t.Fatalf("每次构建都应重新读取: %d", provider.callCount())
+	}
+}
+
+func TestRunJobTimeoutFromSettings(t *testing.T) {
+	r, _, j := setupRunner(t, runtime.FakePlan{Delay: time.Second})
+	r.Settings = &fakeRunnerSettings{value: SettingsSnapshot{JobTimeout: 10 * time.Millisecond}}
+	_, err := r.Run(context.Background(), j)
+	var runErr *Error
+	if !errors.As(err, &runErr) || runErr.Kind != "timeout" || !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("%+v", err)
+	}
+}
+
+type fakeJobStore struct{}
+
+func (fakeJobStore) Active(context.Context) ([]Task, error) { return nil, nil }
+func (fakeJobStore) Complete(context.Context, string, Result, error) error {
+	return nil
+}
+
+func TestScavengerReadsDynamicSettings(t *testing.T) {
+	ctx := context.Background()
+	fake := runtime.NewFake()
+	fake.Next = runtime.FakePlan{Delay: time.Millisecond}
+	h, err := fake.Create(ctx, runtime.RunSpec{RequestHash: "job", KeepContainer: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := fake.Start(ctx, h); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fake.Wait(ctx, h); err != nil {
+		t.Fatal(err)
+	}
+	provider := &fakeRunnerSettings{value: SettingsSnapshot{KeepContainerTTL: time.Hour, MaxKept: 3, ScavengerInterval: time.Minute}}
+	s := &Scavenger{Runtime: fake, Jobs: fakeJobStore{}, KeepContainerTTL: time.Hour, MaxKept: 3, Settings: provider}
+	if err := s.Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if states, err := fake.List(ctx); err != nil || len(states) != 1 {
+		t.Fatalf("未过期应保留: %v %v", states, err)
+	}
+	provider.set(SettingsSnapshot{KeepContainerTTL: time.Nanosecond, MaxKept: 3, ScavengerInterval: time.Minute})
+	if err := s.Sweep(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if states, err := fake.List(ctx); err != nil || len(states) != 0 {
+		t.Fatalf("过期后应删除: %v %v", states, err)
 	}
 }

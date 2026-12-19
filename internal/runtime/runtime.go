@@ -42,6 +42,8 @@ type Options struct {
 	MemoryLimit int64
 	CPUs        float64
 	PullPolicy  string
+	// Settings 非空时在创建容器/拉取镜像前读取动态配置；失败回退上面的静态值。
+	Settings SettingsProvider
 }
 type Runtime interface {
 	Prepare(context.Context, ImageSpec) error

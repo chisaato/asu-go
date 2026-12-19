@@ -1,0 +1,115 @@
+package cli
+
+import (
+	"context"
+
+	"github.com/chisaato/asu-go/internal/buildreq"
+	"github.com/chisaato/asu-go/internal/metadata"
+	"github.com/chisaato/asu-go/internal/queue"
+	"github.com/chisaato/asu-go/internal/runner"
+	"github.com/chisaato/asu-go/internal/runtime"
+	"github.com/chisaato/asu-go/internal/settings"
+)
+
+// 以下适配器把 settings.Provider 的域方法映射为各包的窄接口。
+// 各包不能直接 import settings（会与 config 形成导入环），所以由组装层转换。
+
+type queueSettings struct{ provider *settings.Provider }
+
+func (a queueSettings) Settings(ctx context.Context) (queue.SettingsSnapshot, error) {
+	q, err := a.provider.Queue(ctx)
+	if err != nil {
+		return queue.SettingsSnapshot{}, err
+	}
+	b, err := a.provider.Build(ctx)
+	if err != nil {
+		return queue.SettingsSnapshot{}, err
+	}
+	c, err := a.provider.Cleaner(ctx)
+	if err != nil {
+		return queue.SettingsSnapshot{}, err
+	}
+	d, err := a.provider.Diagnostics(ctx)
+	if err != nil {
+		return queue.SettingsSnapshot{}, err
+	}
+	r, err := a.provider.Runner(ctx)
+	if err != nil {
+		return queue.SettingsSnapshot{}, err
+	}
+	return queue.SettingsSnapshot{
+		MaxConcurrentBuilds: q.MaxConcurrentBuilds,
+		MaxPendingJobs:      q.MaxPendingJobs,
+		BuildTTL:            q.BuildTTL,
+		BuildUnversionedTTL: q.BuildUnversionedTTL,
+		BuildDefaultsTTL:    q.BuildDefaultsTTL,
+		BuildFailureTTL:     q.BuildFailureTTL,
+		Limits: buildreq.Limits{
+			AllowDefaults:         b.AllowDefaults,
+			MaxDefaultsLength:     b.MaxDefaultsLength,
+			MaxCustomRootfsSizeMB: b.MaxCustomRootfsSizeMB,
+			RepositoryAllowList:   b.RepositoryAllowList,
+		},
+		DefaultRootfsSizeMB: b.DefaultRootfsSizeMB,
+		DefaultKernelSizeMB: b.DefaultKernelSizeMB,
+		Retention:           d.Retention,
+		CleanerInterval:     c.Interval,
+		CleanerOrphanGrace:  c.OrphanGrace,
+		CacheMaxSizeGB:      r.Cache.MaxSizeGB,
+	}, nil
+}
+
+type runnerSettings struct{ provider *settings.Provider }
+
+func (a runnerSettings) Settings(ctx context.Context) (runner.SettingsSnapshot, error) {
+	r, err := a.provider.Runner(ctx)
+	if err != nil {
+		return runner.SettingsSnapshot{}, err
+	}
+	rt, err := a.provider.Runtime(ctx)
+	if err != nil {
+		return runner.SettingsSnapshot{}, err
+	}
+	d, err := a.provider.Diagnostics(ctx)
+	if err != nil {
+		return runner.SettingsSnapshot{}, err
+	}
+	q, err := a.provider.Queue(ctx)
+	if err != nil {
+		return runner.SettingsSnapshot{}, err
+	}
+	mirrors := make([]runner.Mirror, 0, len(r.Mirrors))
+	for _, mirror := range r.Mirrors {
+		mirrors = append(mirrors, runner.Mirror{From: mirror.From, To: mirror.To})
+	}
+	return runner.SettingsSnapshot{
+		Verbose:           r.Verbose,
+		Mirrors:           mirrors,
+		CacheEnabled:      r.Cache.Enabled,
+		JobTimeout:        q.JobTimeout,
+		RollingRecheck:    rt.RollingRecheck,
+		ScavengerInterval: rt.ScavengerInterval,
+		KeepContainerTTL:  d.KeepContainerTTL,
+		MaxKept:           d.MaxKept,
+	}, nil
+}
+
+type runtimeSettings struct{ provider *settings.Provider }
+
+func (a runtimeSettings) RuntimeSettings(ctx context.Context) (runtime.RuntimeValues, error) {
+	rt, err := a.provider.Runtime(ctx)
+	if err != nil {
+		return runtime.RuntimeValues{}, err
+	}
+	return runtime.RuntimeValues{MemoryLimit: rt.MemoryLimit, CPUs: rt.CPUs, PullPolicy: rt.PullPolicy}, nil
+}
+
+type metadataSettings struct{ provider *settings.Provider }
+
+func (a metadataSettings) MetadataSettings(ctx context.Context) (metadata.SettingsValues, error) {
+	m, err := a.provider.Metadata(ctx)
+	if err != nil {
+		return metadata.SettingsValues{}, err
+	}
+	return metadata.SettingsValues{RefreshInterval: m.RefreshInterval, CacheTTL: m.CacheTTL}, nil
+}

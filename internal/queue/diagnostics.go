@@ -143,11 +143,12 @@ func (q *SQLite) Replay(ctx context.Context, origin string, r buildreq.Request, 
 	if err != nil {
 		return Response{}, err
 	}
-	if pending >= q.Options.MaxPendingJobs {
+	replaySettings := q.settings(ctx)
+	if pending >= replaySettings.MaxPendingJobs {
 		return failure(529, "server overload"), nil
 	}
 	now := time.Now().UTC()
-	_, err = q.DB.ExecContext(ctx, `INSERT INTO jobs(request_hash,replay_of,source_id,version,target,profile,status,stage,enqueued_at,expires_at,purge_at,client,request,options) VALUES(?,?,?,?,?,?,'queued','init',?,?,?,?,?,?)`, id, origin, source.ID, r.Version, r.Target, resolved, now, now, now.Add(q.Options.Retention), r.Client, string(raw), string(options))
+	_, err = q.DB.ExecContext(ctx, `INSERT INTO jobs(request_hash,replay_of,source_id,version,target,profile,status,stage,enqueued_at,expires_at,purge_at,client,request,options) VALUES(?,?,?,?,?,?,'queued','init',?,?,?,?,?,?)`, id, origin, source.ID, r.Version, r.Target, resolved, now, now, now.Add(replaySettings.Retention), r.Client, string(raw), string(options))
 	if err != nil {
 		return Response{}, err
 	}
@@ -206,7 +207,8 @@ func (q *SQLite) Cancel(ctx context.Context, id string) (Response, error) {
 	}
 	now := time.Now().UTC()
 	if status == "queued" {
-		_, err = q.DB.ExecContext(ctx, `UPDATE jobs SET status='failed',stage='failed',detail='cancelled',finished_at=?,expires_at=?,purge_at=? WHERE request_hash=?`, now, now.Add(q.Options.BuildFailureTTL), now.Add(q.Options.Retention), id)
+		cancelSettings := q.settings(ctx)
+		_, err = q.DB.ExecContext(ctx, `UPDATE jobs SET status='failed',stage='failed',detail='cancelled',finished_at=?,expires_at=?,purge_at=? WHERE request_hash=?`, now, now.Add(cancelSettings.BuildFailureTTL), now.Add(cancelSettings.Retention), id)
 	} else {
 		_, err = q.DB.ExecContext(ctx, `UPDATE jobs SET detail='cancelled' WHERE request_hash=?`, id)
 		if err == nil && q.active[id] != nil {

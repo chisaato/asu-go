@@ -2,22 +2,40 @@
 package cors
 
 import (
+	"context"
 	"net/http"
 	"slices"
 	"strings"
 
-	"github.com/gin-gonic/gin"
 	"github.com/chisaato/asu-go/internal/config"
+	"github.com/chisaato/asu-go/internal/settings"
 	"github.com/chisaato/asu-go/internal/sources"
+	"github.com/gin-gonic/gin"
 )
+
+// ServerSettingsProvider 在运行时提供来源配置；*settings.Provider 实现它。
+type ServerSettingsProvider interface {
+	Server(ctx context.Context) (settings.ServerSettings, error)
+}
 
 // New 返回全局中间件；预检在路由和管理鉴权之前结束。
 func New(cfg config.CORS) gin.HandlerFunc {
+	return NewWithSettings(cfg, nil)
+}
+
+// NewWithSettings 在每次请求时读取最新的 CORS 来源；provider 为空或读取失败时沿用启动配置。
+func NewWithSettings(cfg config.CORS, provider ServerSettingsProvider) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		origin := c.GetHeader("Origin")
 		if origin == "" {
 			c.Next()
 			return
+		}
+		publicOrigins, adminOrigins := cfg.PublicOrigins, cfg.AdminOrigins
+		if provider != nil {
+			if loaded, err := provider.Server(c.Request.Context()); err == nil {
+				publicOrigins, adminOrigins = loaded.PublicOrigins, loaded.AdminOrigins
+			}
 		}
 		path := c.Request.URL.Path
 		// 仅剥离一个合法发行版前缀，绝不将 /admin/api 归入公开策略。
@@ -29,9 +47,9 @@ func New(cfg config.CORS) gin.HandlerFunc {
 		admin := strings.HasPrefix(path, "/admin/api/")
 		switch {
 		case admin:
-			origins = cfg.AdminOrigins
+			origins = adminOrigins
 		case strings.HasPrefix(path, "/api/"), strings.HasPrefix(path, "/json/"), strings.HasPrefix(path, "/store/"):
-			origins = cfg.PublicOrigins
+			origins = publicOrigins
 		default:
 			c.Next()
 			return
