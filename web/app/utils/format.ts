@@ -1,3 +1,6 @@
+// 数值输入统一关闭千分位分组，保持用户输入与配置值原样显示。
+export const plainNumberFormat: Intl.NumberFormatOptions = { useGrouping: false }
+
 export function formatBytes(bytes: number | null | undefined): string {
   if (bytes === null || bytes === undefined || !Number.isFinite(bytes)) return '—'
   if (bytes === 0) return '0 B'

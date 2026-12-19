@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { DurationUnit } from '~/utils/settings'
+import { plainNumberFormat } from '~/utils/format'
 import { DURATION_UNITS, formatDuration, parseDuration, toGoDuration } from '~/utils/settings'
 
 const props = defineProps<{
@@ -51,6 +52,7 @@ function changeUnit(value: unknown) {
       :id="id"
       :model-value="amount"
       :min="0"
+      :format-options="plainNumberFormat"
       :increment="false"
       :decrement="false"
       placeholder="0"

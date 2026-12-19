@@ -64,7 +64,7 @@ function defaultValue(key: string) {
 </script>
 
 <template>
-  <section :id="section.id" class="scroll-mt-24 rounded-xl border border-default bg-elevated/50">
+  <section class="rounded-xl border border-default bg-elevated/50">
     <header class="flex items-start gap-3 border-b border-default p-4 sm:p-5">
       <div class="rounded-md bg-muted p-2 text-muted">
         <UIcon :name="registrySectionIcon(section.id)" class="size-4" />

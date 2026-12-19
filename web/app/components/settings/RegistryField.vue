@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { RegistryField, RegistrySecretEdit } from '~/utils/registry'
+import { plainNumberFormat } from '~/utils/format'
 import { formatRegistryValue, secretPlaceholder, secretSummary, stageMeta } from '~/utils/registry'
 
 const props = defineProps<{
@@ -176,6 +177,7 @@ function handleReset() {
             :min="field.min ?? undefined"
             :max="field.max ?? undefined"
             :step="field.kind === 'float' ? 0.1 : 1"
+            :format-options="plainNumberFormat"
             :increment="false"
             :decrement="false"
             class="h-11 w-full font-mono tabular-nums sm:h-10"

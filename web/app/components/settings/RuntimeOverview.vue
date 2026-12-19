@@ -27,7 +27,7 @@ const environmentRows = computed(() => {
 </script>
 
 <template>
-  <div id="runtime" class="scroll-mt-24 space-y-6">
+  <div class="space-y-6">
     <!-- 容器执行引擎 -->
     <section v-if="settings" class="rounded-xl border border-default bg-elevated/50">
       <header class="flex flex-wrap items-center justify-between gap-3 border-b border-default p-4 sm:p-5">

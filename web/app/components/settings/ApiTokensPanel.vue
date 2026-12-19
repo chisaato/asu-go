@@ -83,7 +83,7 @@ function stateBadge(token: ApiToken) {
 </script>
 
 <template>
-  <section id="api-tokens" class="scroll-mt-24 rounded-xl border border-default bg-elevated/50">
+  <section class="rounded-xl border border-default bg-elevated/50">
     <header class="flex flex-wrap items-start justify-between gap-3 border-b border-default p-4 sm:p-5">
       <div class="flex min-w-0 items-start gap-3">
         <div class="rounded-md bg-muted p-2 text-muted">
