@@ -16,7 +16,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	"github.com/chisaato/asu-go/internal/admin"
 	"github.com/chisaato/asu-go/internal/buildreq"
 	"github.com/chisaato/asu-go/internal/db"
@@ -28,6 +27,7 @@ import (
 	"github.com/chisaato/asu-go/internal/sources"
 	"github.com/chisaato/asu-go/internal/store"
 	"github.com/chisaato/asu-go/internal/stream"
+	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest/observer"
@@ -88,7 +88,7 @@ type buildHarness struct {
 	done   chan error
 }
 
-func newBuildHarness(t *testing.T) *buildHarness {
+func newBuildHarness(t *testing.T, tweaks ...func(*queue.Options)) *buildHarness {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	dir := t.TempDir()
@@ -116,7 +116,11 @@ func newBuildHarness(t *testing.T) *buildHarness {
 		t.Fatal(err)
 	}
 	rt := &artifactRuntime{Fake: runtime.NewFake(), plan: runtime.FakePlan{Output: "##asu:stage=container_setup\n##asu:stage=building_image\n", Delay: 40 * time.Millisecond}}
-	q := queue.NewSQLite(database.DB, catalog, buildMetadata{}, &runner.Runner{Runtime: rt, Hub: hub}, queue.Options{DataDir: dir, MaxConcurrentBuilds: 1, MaxPendingJobs: 2, BuildTTL: 7 * 24 * time.Hour, BuildUnversionedTTL: 24 * time.Hour, BuildDefaultsTTL: 30 * time.Minute, BuildFailureTTL: time.Hour, Retention: 7 * 24 * time.Hour})
+	options := queue.Options{DataDir: dir, MaxConcurrentBuilds: 1, MaxPendingJobs: 2, BuildTTL: 7 * 24 * time.Hour, BuildUnversionedTTL: 24 * time.Hour, BuildDefaultsTTL: 30 * time.Minute, BuildFailureTTL: time.Hour, Retention: 7 * 24 * time.Hour}
+	for _, tweak := range tweaks {
+		tweak(&options)
+	}
+	q := queue.NewSQLite(database.DB, catalog, buildMetadata{}, &runner.Runner{Runtime: rt, Hub: hub}, options)
 	router := gin.New()
 	RegisterBuild(router, q)
 	RegisterStore(router, q.Publisher.(*store.Local))
@@ -722,5 +726,46 @@ func TestReplayIsPrivateAndDoesNotCount(t *testing.T) {
 	var n int
 	if err := h.db.QueryRow(`SELECT COALESCE(sum(value),0) FROM stat_counters WHERE metric IN ('failures','package','cache_hits')`).Scan(&n); err != nil || n != 0 {
 		t.Fatal(n, err)
+	}
+}
+
+func TestBuildDefaultRootfsSize(t *testing.T) {
+	ctx := context.Background()
+	body := `{"version":"24.10.0","target":"x86/64","profile":"generic"}`
+	submit := func(h *buildHarness, payload string) (string, buildreq.Request) {
+		t.Helper()
+		w, queued := h.call("POST", "/api/v1/build", payload)
+		if w.Code != 202 {
+			t.Fatalf("提交失败: %d %s", w.Code, w.Body)
+		}
+		hash, _ := queued["request_hash"].(string)
+		var raw string
+		if err := h.db.QueryRowContext(ctx, "SELECT request FROM jobs WHERE request_hash=?", hash).Scan(&raw); err != nil {
+			t.Fatal(err)
+		}
+		var request buildreq.Request
+		if err := json.Unmarshal([]byte(raw), &request); err != nil {
+			t.Fatal(err)
+		}
+		return hash, request
+	}
+
+	baseHash, base := submit(newBuildHarness(t), body)
+	if base.RootfsSizeMB != nil {
+		t.Fatalf("未配置默认值时不带 rootfs_size_mb: %v", base.RootfsSizeMB)
+	}
+
+	h := newBuildHarness(t, func(o *queue.Options) { o.DefaultRootfsSizeMB = 512 })
+	defaultHash, withDefault := submit(h, body)
+	if withDefault.RootfsSizeMB == nil || *withDefault.RootfsSizeMB != 512 {
+		t.Fatalf("应注入默认值 512: %v", withDefault.RootfsSizeMB)
+	}
+	if defaultHash == baseHash {
+		t.Fatal("注入默认值后 request_hash 应不同")
+	}
+
+	_, explicit := submit(h, `{"version":"24.10.0","target":"x86/64","profile":"generic","rootfs_size_mb":256}`)
+	if explicit.RootfsSizeMB == nil || *explicit.RootfsSizeMB != 256 {
+		t.Fatalf("显式请求应优先: %v", explicit.RootfsSizeMB)
 	}
 }

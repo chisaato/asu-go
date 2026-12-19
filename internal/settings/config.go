@@ -29,6 +29,14 @@ func (s *Store) Config(ctx context.Context) (data []byte, ok bool, err error) {
 	return []byte(text), true, nil
 }
 
+// DeleteConfig 删除配置覆盖片段；键不存在时不报错。
+func (s *Store) DeleteConfig(ctx context.Context) error {
+	if _, err := s.DB.ExecContext(ctx, `DELETE FROM kv WHERE key=?`, ConfigKey); err != nil {
+		return fmt.Errorf("删除 %s: %w", ConfigKey, err)
+	}
+	return nil
+}
+
 // SetConfig 持久化配置覆盖片段，按 kv 表契约保存为 JSON 字符串。
 func (s *Store) SetConfig(ctx context.Context, data []byte) error {
 	value, err := json.Marshal(string(data))

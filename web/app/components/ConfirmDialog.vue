@@ -41,28 +41,22 @@ function handleCancel() {
 <template>
   <UModal v-model:open="isOpen" :title="props.title" :description="props.description">
     <template #body>
-      <div class="space-y-3">
-        <p v-if="props.description" class="text-sm text-muted">
-          {{ props.description }}
-        </p>
-
-        <div v-if="props.items && props.items.length > 0" class="rounded-md border border-default p-3 bg-muted/5 max-h-48 overflow-y-auto">
-          <p class="text-xs font-medium text-muted mb-1.5">将影响以下项目：</p>
-          <ul class="space-y-1 text-xs font-mono text-default">
-            <li v-for="(item, index) in props.items" :key="index" class="truncate">
-              • {{ item }}
-            </li>
-          </ul>
-        </div>
+      <div v-if="props.items && props.items.length > 0" class="max-h-48 overflow-y-auto rounded-md bg-muted/40 p-3">
+        <p class="mb-2 text-xs font-medium text-muted">将影响以下项目：</p>
+        <ul class="space-y-1 font-mono text-xs text-default">
+          <li v-for="(item, index) in props.items" :key="index" class="truncate">
+            • {{ item }}
+          </li>
+        </ul>
       </div>
     </template>
 
     <template #footer>
-      <div class="flex justify-end gap-2 w-full">
-        <UButton color="neutral" variant="ghost" :disabled="props.loading" @click="handleCancel">
+      <div class="flex w-full items-center justify-end gap-2">
+        <UButton color="neutral" variant="ghost" :disabled="props.loading" class="min-h-10" @click="handleCancel">
           {{ props.cancelText }}
         </UButton>
-        <UButton :color="props.danger ? 'error' : 'primary'" :loading="props.loading" @click="handleConfirm">
+        <UButton :color="props.danger ? 'error' : 'primary'" :loading="props.loading" class="min-h-10" @click="handleConfirm">
           {{ props.confirmText }}
         </UButton>
       </div>

@@ -10,7 +10,7 @@ const props = withDefaults(defineProps<{
 </script>
 
 <template>
-  <UBadge :color="statusColor(props.status)" variant="subtle" :size="props.size" class="inline-flex items-center gap-1 font-medium">
+  <UBadge :color="statusColor(props.status)" variant="subtle" :size="props.size" class="inline-flex items-center gap-1 whitespace-nowrap font-medium">
     <UIcon :name="statusIcon(props.status)" class="size-3.5 shrink-0" :class="{ 'animate-spin': props.status === 'running' }" />
     <span>{{ statusLabel(props.status) }}</span>
   </UBadge>

@@ -103,6 +103,11 @@ func Script(j Job) (string, error) {
 	// 原版使用排序、去重后包名的空格连接字符串（无末尾换行）计算 sha256。
 	b.WriteString("names=$(awk '{sub(/^\\+/,\"\",$1); print $1}' .asu-manifest | LC_ALL=C sort -u | tr '\\n' ' '); names=${names% }; hash=$(printf '%s' \"$names\" | sha256sum); hash=${hash%% *}\n")
 	b.WriteString("stage building_image\n")
+	if j.KernelSizeMB > 0 {
+		// 外层 Makefile 只转发 ROOTFS_PARTSIZE 且 recipe 里 unset MAKEFLAGS，
+		// 命令行传入的 CONFIG_TARGET_KERNEL_PARTSIZE 到不了内层 make，因此直接改写 .config。
+		fmt.Fprintf(&b, "if grep -q '^CONFIG_TARGET_KERNEL_PARTSIZE=' .config; then sed -i 's/^CONFIG_TARGET_KERNEL_PARTSIZE=.*/CONFIG_TARGET_KERNEL_PARTSIZE=%d/' .config; else printf 'CONFIG_TARGET_KERNEL_PARTSIZE=%d\\n' >> .config; fi\n", j.KernelSizeMB, j.KernelSizeMB)
+	}
 	bin := path.Join(workingDir(j.WorkingDir), j.ID)
 	b.WriteString("mkdir -p " + quote(bin) + "\nmake image" + common + " \"EXTRA_IMAGE_NAME=$(printf '%.12s' \"$hash\")\" " + quote("BIN_DIR="+bin))
 	if j.Defaults != "" {

@@ -30,6 +30,8 @@ type Options struct {
 	MaxConcurrentBuilds, MaxPendingJobs                                         int
 	BuildTTL, BuildUnversionedTTL, BuildDefaultsTTL, BuildFailureTTL, Retention time.Duration
 	Limits                                                                      buildreq.Limits
+	DefaultRootfsSizeMB                                                         int
+	DefaultKernelSizeMB                                                         int
 }
 
 // Response 不依赖 HTTP 框架；错误与正常轮询共用协议响应。
@@ -103,9 +105,19 @@ func count(ctx context.Context, db executor, metric, dim string) error {
 	return err
 }
 
+// withDefaultRootfsSize 在请求未指定 rootfs_size_mb 时填入服务端默认值。
+// 必须在 Hash 之前调用，使缓存身份与实际构建输入一致；显式请求永远优先。
+func withDefaultRootfsSize(r buildreq.Request, defaultMB int) buildreq.Request {
+	if r.RootfsSizeMB == nil && defaultMB > 0 {
+		size := defaultMB
+		r.RootfsSizeMB = &size
+	}
+	return r
+}
+
 // Submit 先查缓存再做策略/元数据验证；事务内重新检查，保证并发提交只入队一次。
 func (q *SQLite) Submit(ctx context.Context, r buildreq.Request, userAgent string) (Response, error) {
-	r = r.Normalize()
+	r = withDefaultRootfsSize(r.Normalize(), q.Options.DefaultRootfsSizeMB)
 	id, err := r.Hash()
 	if err != nil {
 		return Response{}, err
@@ -482,6 +494,7 @@ func (q *SQLite) job(ctx context.Context, id string) (runner.Job, error) {
 	if r.RootfsSizeMB != nil {
 		j.RootFSSizeMB = *r.RootfsSizeMB
 	}
+	j.KernelSizeMB = q.Options.DefaultKernelSizeMB
 	j.Setup = strings.HasSuffix(strings.ToLower(r.Version), "snapshot")
 	if j.Setup {
 		j.Env = []string{"TARGET=" + r.Target, "VERSION_PATH=" + metadata.VersionPath(r.Version)}

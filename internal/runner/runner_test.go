@@ -274,7 +274,9 @@ func TestScriptQuotingAndInputs(t *testing.T) {
 
 type fixedJobTimeout time.Duration
 
-func (f fixedJobTimeout) JobTimeout(context.Context) (time.Duration, error) { return time.Duration(f), nil }
+func (f fixedJobTimeout) JobTimeout(context.Context) (time.Duration, error) {
+	return time.Duration(f), nil
+}
 
 type failingJobTimeout struct{}
 
@@ -307,5 +309,26 @@ func TestRunJobTimeoutProvider(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
+	}
+}
+
+func TestScriptKernelSize(t *testing.T) {
+	for _, tc := range []struct {
+		size int
+		want bool
+	}{{0, false}, {128, true}} {
+		script, err := Script(Job{ID: "job", Profile: "generic", KernelSizeMB: tc.size})
+		if err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command("sh", "-n")
+		cmd.Stdin = strings.NewReader(script)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("size=%d: %s %v", tc.size, out, err)
+		}
+		snippet := "sed -i 's/^CONFIG_TARGET_KERNEL_PARTSIZE=.*/CONFIG_TARGET_KERNEL_PARTSIZE=128/' .config"
+		if got := strings.Contains(script, snippet); got != tc.want {
+			t.Fatalf("size=%d: 包含改写片段=%v, 期望 %v", tc.size, got, tc.want)
+		}
 	}
 }

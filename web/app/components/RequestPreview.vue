@@ -47,20 +47,21 @@ function handleImport() {
 <template>
   <div class="space-y-3">
     <!-- 头部工具栏 -->
-    <div class="flex items-center justify-between">
+    <div class="flex flex-wrap items-center justify-between gap-2">
       <div class="flex items-center gap-2">
-        <span class="text-xs font-semibold text-muted">请求 JSON 预览</span>
+        <span class="text-sm font-semibold text-highlighted">请求 JSON 预览</span>
         <HashCell v-if="props.requestHash" :hash="props.requestHash" />
       </div>
-      <div class="flex items-center gap-1">
-        <UButton color="neutral" variant="ghost" size="xs" icon="i-lucide-file-input" @click="showImportModal = true">
+      <div class="flex items-center gap-2">
+        <UButton color="neutral" variant="ghost" size="sm" icon="i-lucide-file-input" class="min-h-10 sm:min-h-0" @click="showImportModal = true">
           导入 JSON
         </UButton>
         <UButton
           color="neutral"
           variant="ghost"
-          size="xs"
+          size="sm"
           :icon="copied ? 'i-lucide-check' : 'i-lucide-copy'"
+          class="min-h-10 sm:min-h-0"
           @click="copyJson"
         >
           {{ copied ? '已复制' : '复制' }}
@@ -69,7 +70,7 @@ function handleImport() {
     </div>
 
     <!-- JSON 代码展示框 -->
-    <pre class="overflow-x-auto rounded-lg border border-default bg-elevated p-3 text-xs font-mono max-h-60 leading-relaxed">{{ jsonText }}</pre>
+    <pre class="max-h-60 overflow-x-auto rounded-md bg-muted p-4 font-mono text-xs leading-relaxed">{{ jsonText }}</pre>
 
     <!-- 导入 JSON 模态窗 -->
     <UModal v-model:open="showImportModal" title="导入构建请求 JSON" description="粘贴完整的构建请求 JSON，将自动填充表单配置">
@@ -79,15 +80,15 @@ function handleImport() {
             v-model="importText"
             placeholder="粘贴 JSON 请求体..."
             :rows="8"
-            class="font-mono text-xs w-full"
+            class="w-full font-mono text-xs"
           />
           <UAlert v-if="importError" color="error" :title="importError" />
         </div>
       </template>
       <template #footer>
-        <div class="flex justify-end gap-2 w-full">
-          <UButton color="neutral" variant="ghost" @click="showImportModal = false">取消</UButton>
-          <UButton color="primary" @click="handleImport">确认导入</UButton>
+        <div class="flex w-full items-center justify-end gap-2">
+          <UButton color="neutral" variant="ghost" class="min-h-10" @click="showImportModal = false">取消</UButton>
+          <UButton color="primary" class="min-h-10" @click="handleImport">确认导入</UButton>
         </div>
       </template>
     </UModal>

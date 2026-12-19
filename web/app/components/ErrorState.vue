@@ -18,16 +18,16 @@ const emit = defineEmits<{
 
 <template>
   <div class="flex flex-col items-center justify-center p-8 text-center" role="alert">
-    <div class="p-3 bg-error/10 text-error rounded-full mb-3">
-      <UIcon name="i-lucide-alert-triangle" class="size-8" />
+    <div class="mb-3 rounded-lg bg-error/10 p-3 text-error">
+      <UIcon name="i-lucide-alert-triangle" class="size-6" />
     </div>
-    <h3 class="text-sm font-semibold text-default">{{ props.title }}</h3>
-    <p class="mt-1 text-xs text-muted max-w-md">{{ props.description }}</p>
-    <p v-if="props.requestId" class="mt-1 font-mono text-[10px] text-muted">
+    <h3 class="text-sm font-semibold text-highlighted">{{ props.title }}</h3>
+    <p class="mt-1 max-w-md text-xs text-muted">{{ props.description }}</p>
+    <p v-if="props.requestId" class="mt-1 font-mono text-[11px] text-muted">
       Request ID: {{ props.requestId }}
     </p>
     <div v-if="props.canRetry" class="mt-4">
-      <UButton color="neutral" variant="outline" size="sm" icon="i-lucide-refresh-cw" @click="emit('retry')">
+      <UButton color="neutral" variant="outline" icon="i-lucide-refresh-cw" class="min-h-10" @click="emit('retry')">
         重试
       </UButton>
     </div>

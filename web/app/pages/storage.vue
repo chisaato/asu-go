@@ -96,22 +96,21 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="space-y-6">
+  <div class="mx-auto w-full max-w-6xl space-y-6">
     <!-- 头部 -->
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div>
-        <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-highlighted">存储与产物自治</h1>
-        <p class="text-xs text-muted mt-0.5">监控磁盘占用，根据 TTL 策略自动或手动清理过期固件与残留</p>
+        <h1 class="text-xl font-semibold tracking-tight text-highlighted sm:text-2xl">存储与产物自治</h1>
+        <p class="mt-1 text-sm text-muted">监控磁盘占用，根据 TTL 策略自动或手动清理过期固件与残留</p>
       </div>
 
       <div class="flex items-center gap-2 self-start sm:self-auto">
         <UButton
           color="neutral"
           variant="outline"
-          size="sm"
           icon="i-lucide-refresh-cw"
           :loading="loading"
-          class="border-default hover:bg-muted/30"
+          class="min-h-10"
           @click="() => { fetchOverview(); fetchArtifacts(); }"
         >
           刷新
@@ -129,163 +128,163 @@ onMounted(() => {
 
     <template v-else>
       <!-- 概览卡片 (4张) -->
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <!-- 1. 产物总占用 -->
-        <div class="rounded-xl border border-default bg-elevated/70 p-4 sm:p-5 flex flex-col justify-between hover:border-default-accented transition-all">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-medium text-muted">固件产物总占用</span>
-            <div class="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-400">
+        <div class="flex flex-col justify-between rounded-xl border border-default bg-elevated p-4 sm:p-5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="truncate text-xs font-medium text-muted">固件产物总占用</span>
+            <div class="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted">
               <UIcon name="i-lucide-folder-archive" class="size-4" />
             </div>
           </div>
-          <div class="mt-2.5 text-2xl sm:text-3xl font-bold font-mono tracking-tight text-highlighted">
+          <div class="mt-2 font-mono text-2xl font-semibold tracking-tight text-highlighted sm:text-3xl">
             {{ formatBytes(overview?.artifacts?.bytes) }}
           </div>
-          <p class="mt-1.5 text-xs text-muted truncate">
+          <p class="mt-1 truncate text-xs text-muted">
             共计 {{ overview?.artifacts?.count ?? 0 }} 个构建产物包
           </p>
         </div>
 
         <!-- 2. 孤儿与临时占用 -->
-        <div class="rounded-xl border border-default bg-elevated/70 p-4 sm:p-5 flex flex-col justify-between hover:border-default-accented transition-all">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-medium text-muted">孤儿与残留目录</span>
-            <div class="p-1.5 rounded-lg bg-amber-500/10 text-amber-400">
+        <div class="flex flex-col justify-between rounded-xl border border-default bg-elevated p-4 sm:p-5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="truncate text-xs font-medium text-muted">孤儿与残留目录</span>
+            <div class="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted">
               <UIcon name="i-lucide-trash" class="size-4" />
             </div>
           </div>
           <div
-            class="mt-2.5 text-2xl sm:text-3xl font-bold font-mono tracking-tight"
-            :class="(overview?.orphans?.bytes ?? 0) > 0 ? 'text-amber-400' : 'text-highlighted'"
+            class="mt-2 font-mono text-2xl font-semibold tracking-tight sm:text-3xl"
+            :class="(overview?.orphans?.bytes ?? 0) > 0 ? 'text-warning' : 'text-highlighted'"
           >
             {{ formatBytes(overview?.orphans?.bytes) }}
           </div>
-          <p class="mt-1.5 text-xs text-muted truncate">
+          <p class="mt-1 truncate text-xs text-muted">
             检测到 {{ overview?.orphans?.count ?? 0 }} 个无主残留目录
           </p>
         </div>
 
         <!-- 3. 最近一次清理 -->
-        <div class="rounded-xl border border-default bg-elevated/70 p-4 sm:p-5 flex flex-col justify-between hover:border-default-accented transition-all">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-medium text-muted">最近清理活动</span>
-            <div class="p-1.5 rounded-lg bg-sky-500/10 text-sky-400">
+        <div class="flex flex-col justify-between rounded-xl border border-default bg-elevated p-4 sm:p-5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="truncate text-xs font-medium text-muted">最近清理活动</span>
+            <div class="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted">
               <UIcon name="i-lucide-sparkles" class="size-4" />
             </div>
           </div>
-          <div class="mt-2.5 text-lg sm:text-xl font-bold font-mono text-highlighted truncate">
+          <div class="mt-2 truncate text-lg font-semibold tracking-tight text-highlighted sm:text-xl" :class="overview?.last_clean ? 'font-mono' : ''">
             {{ overview?.last_clean ? relativeTime(overview.last_clean.at) : '暂无清理记录' }}
           </div>
-          <p v-if="overview?.last_clean" class="mt-1.5 text-xs text-emerald-400 truncate font-medium">
+          <p v-if="overview?.last_clean" class="mt-1 truncate text-xs text-muted">
             释放了 {{ formatBytes(overview.last_clean.freed_bytes) }} ({{ overview.last_clean.removed }} 项)
           </p>
-          <p v-else class="mt-1.5 text-xs text-muted">尚未触发自动化清理</p>
+          <p v-else class="mt-1 text-xs text-muted">尚未触发自动化清理</p>
         </div>
 
         <!-- 4. 清理操作入口 -->
-        <div class="rounded-xl border border-default bg-elevated/70 p-4 sm:p-5 flex flex-col justify-between hover:border-default-accented transition-all">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-semibold text-highlighted">快速清理操作</span>
-            <UIcon name="i-lucide-sliders" class="size-4 text-muted" />
+        <div class="flex flex-col justify-between rounded-xl border border-default bg-elevated p-4 sm:p-5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="truncate text-xs font-medium text-muted">快速清理操作</span>
+            <UIcon name="i-lucide-sliders" class="size-4 shrink-0 text-muted" />
           </div>
-          <div class="flex flex-wrap gap-1.5 mt-2.5">
+          <div class="mt-3 flex flex-wrap gap-2">
             <UButton
-              color="primary"
-              variant="soft"
-              size="xs"
+              color="neutral"
+              variant="outline"
               icon="i-lucide-clock"
+              class="min-h-10 flex-1"
               @click="startCleanFlow('expired')"
             >
               清理过期
             </UButton>
             <UButton
-              color="warning"
-              variant="soft"
-              size="xs"
+              color="neutral"
+              variant="outline"
               icon="i-lucide-alert-triangle"
+              class="min-h-10 flex-1"
               @click="startCleanFlow('failed')"
             >
               清理失败
             </UButton>
             <UButton
-              color="error"
-              variant="soft"
-              size="xs"
+              color="neutral"
+              variant="outline"
               icon="i-lucide-folder-x"
+              class="min-h-10 flex-1"
               @click="startCleanFlow('orphans')"
             >
               清理孤儿
             </UButton>
           </div>
-          <p class="mt-2 text-[11px] text-muted">根据保留策略即时回收</p>
+          <p class="mt-2 text-xs text-muted">根据保留策略即时回收</p>
         </div>
       </div>
 
-      <!-- TTL 策略卡（系统设置风格大卡片：字大点、框立体独立、说明清晰） -->
-      <div class="rounded-xl border border-default bg-elevated/70 overflow-hidden">
-        <div class="flex flex-wrap items-center justify-between gap-2 p-4 sm:px-5 border-b border-default bg-muted/20">
+      <!-- TTL 策略卡 -->
+      <div class="overflow-hidden rounded-xl border border-default bg-elevated">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-default px-4 py-3 sm:px-5">
           <div class="flex items-center gap-2.5">
-            <div class="p-1.5 rounded-lg bg-amber-500/10 text-amber-400">
-              <UIcon name="i-lucide-hourglass" class="size-4 sm:size-5" />
+            <div class="rounded-md bg-muted p-2 text-muted">
+              <UIcon name="i-lucide-hourglass" class="size-4" />
             </div>
             <div>
               <h2 class="text-sm font-semibold text-highlighted">生命周期保留策略 (TTL Policy)</h2>
-              <p class="text-[11px] text-muted">监控服务根据此策略自动定时轮询与回收磁盘产物</p>
+              <p class="mt-0.5 text-xs text-muted">监控服务根据此策略自动定时轮询与回收磁盘产物</p>
             </div>
           </div>
-          <UBadge color="neutral" variant="subtle" size="xs" class="font-mono border-default">
+          <UBadge color="neutral" variant="subtle" size="sm" class="font-mono">
             只读策略 · 配置文件生效
           </UBadge>
         </div>
 
         <div class="p-4 sm:p-5">
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <!-- 1. 通用默认保留期 -->
-            <div class="rounded-xl border border-default bg-background/80 dark:bg-zinc-900/60 p-4 hover:border-default-accented transition-colors">
-              <div class="flex items-center gap-2 text-muted text-xs font-medium">
-                <UIcon name="i-lucide-clock" class="size-4 text-sky-400" />
-                <span>通用默认保留期 (defaults)</span>
+            <div class="rounded-lg bg-muted/40 p-4">
+              <div class="flex items-center gap-2 text-xs font-medium text-muted">
+                <UIcon name="i-lucide-clock" class="size-4 shrink-0" />
+                <span class="truncate">通用默认保留期</span>
               </div>
-              <p class="font-mono font-black text-xl sm:text-2xl text-highlighted mt-2 tracking-tight">
+              <p class="mt-2 font-mono text-xl font-semibold tracking-tight text-highlighted sm:text-2xl">
                 {{ overview?.ttl?.defaults || '7d' }}
               </p>
-              <p class="text-[11px] text-muted mt-1.5">未声明类型的普通构建镜像</p>
+              <p class="mt-1 text-xs text-muted">未声明类型的普通构建镜像</p>
             </div>
 
             <!-- 2. 版本化镜像保留期 -->
-            <div class="rounded-xl border border-default bg-background/80 dark:bg-zinc-900/60 p-4 hover:border-default-accented transition-colors">
-              <div class="flex items-center gap-2 text-muted text-xs font-medium">
-                <UIcon name="i-lucide-shield-check" class="size-4 text-emerald-400" />
-                <span>版本化镜像保留期 (versioned)</span>
+            <div class="rounded-lg bg-muted/40 p-4">
+              <div class="flex items-center gap-2 text-xs font-medium text-muted">
+                <UIcon name="i-lucide-shield-check" class="size-4 shrink-0" />
+                <span class="truncate">版本化镜像保留期</span>
               </div>
-              <p class="font-mono font-black text-xl sm:text-2xl text-highlighted mt-2 tracking-tight">
+              <p class="mt-2 font-mono text-xl font-semibold tracking-tight text-highlighted sm:text-2xl">
                 {{ overview?.ttl?.versioned || '30d' }}
               </p>
-              <p class="text-[11px] text-muted mt-1.5">正式版 Release 固件长期留存</p>
+              <p class="mt-1 text-xs text-muted">正式版 Release 固件长期留存</p>
             </div>
 
             <!-- 3. 失败任务残留清理 -->
-            <div class="rounded-xl border border-default bg-background/80 dark:bg-zinc-900/60 p-4 hover:border-default-accented transition-colors">
-              <div class="flex items-center gap-2 text-muted text-xs font-medium">
-                <UIcon name="i-lucide-alert-triangle" class="size-4 text-red-400" />
-                <span>失败任务残留清理 (failed)</span>
+            <div class="rounded-lg bg-muted/40 p-4">
+              <div class="flex items-center gap-2 text-xs font-medium text-muted">
+                <UIcon name="i-lucide-alert-triangle" class="size-4 shrink-0" />
+                <span class="truncate">失败任务残留清理</span>
               </div>
-              <p class="font-mono font-black text-xl sm:text-2xl text-highlighted mt-2 tracking-tight">
+              <p class="mt-2 font-mono text-xl font-semibold tracking-tight text-highlighted sm:text-2xl">
                 {{ overview?.ttl?.failed || '1d' }}
               </p>
-              <p class="text-[11px] text-muted mt-1.5">超时或失败任务产物快速回收</p>
+              <p class="mt-1 text-xs text-muted">超时或失败任务产物快速回收</p>
             </div>
 
             <!-- 4. 诊断容器保留 -->
-            <div class="rounded-xl border border-default bg-background/80 dark:bg-zinc-900/60 p-4 hover:border-default-accented transition-colors">
-              <div class="flex items-center gap-2 text-muted text-xs font-medium">
-                <UIcon name="i-lucide-container" class="size-4 text-purple-400" />
-                <span>诊断容器保留期 (purge_at)</span>
+            <div class="rounded-lg bg-muted/40 p-4">
+              <div class="flex items-center gap-2 text-xs font-medium text-muted">
+                <UIcon name="i-lucide-container" class="size-4 shrink-0" />
+                <span class="truncate">诊断容器保留期</span>
               </div>
-              <p class="font-mono font-black text-xl sm:text-2xl text-highlighted mt-2 tracking-tight">
+              <p class="mt-2 font-mono text-xl font-semibold tracking-tight text-highlighted sm:text-2xl">
                 {{ overview?.ttl?.purge_at || '24h' }}
               </p>
-              <p class="text-[11px] text-muted mt-1.5">保留失败容器以便命令行调试</p>
+              <p class="mt-1 text-xs text-muted">保留失败容器以便命令行调试</p>
             </div>
           </div>
         </div>
@@ -295,29 +294,29 @@ onMounted(() => {
       <section class="space-y-3">
         <h2 class="text-sm font-semibold text-highlighted">磁盘固件产物列表</h2>
 
-        <div class="rounded-xl border border-default overflow-hidden bg-elevated/60 shadow-xs">
+        <div class="overflow-hidden rounded-xl border border-default bg-elevated">
           <div class="overflow-x-auto">
-            <table class="w-full text-xs text-left min-w-[760px]">
-              <thead class="bg-muted/40 border-b border-default text-muted font-semibold">
+            <table class="w-full min-w-[760px] text-left text-sm">
+              <thead class="border-b border-default bg-muted/40 text-xs text-muted">
                 <tr>
-                  <th class="p-3 w-8" />
-                  <th class="p-3">Profile / 设备型号</th>
-                  <th class="p-3">发行版 / 目标</th>
-                  <th class="p-3">产物大小</th>
-                  <th class="p-3">文件数</th>
-                  <th class="p-3">生成时间</th>
-                  <th class="p-3">过期时间</th>
-                  <th class="p-3 text-right">操作</th>
+                  <th class="w-12 px-4 py-3" />
+                  <th class="whitespace-nowrap px-4 py-3 font-medium">Profile / 设备型号</th>
+                  <th class="whitespace-nowrap px-4 py-3 font-medium">发行版 / 目标</th>
+                  <th class="whitespace-nowrap px-4 py-3 font-medium">产物大小</th>
+                  <th class="whitespace-nowrap px-4 py-3 font-medium">文件数</th>
+                  <th class="whitespace-nowrap px-4 py-3 font-medium">生成时间</th>
+                  <th class="whitespace-nowrap px-4 py-3 font-medium">过期时间</th>
+                  <th class="whitespace-nowrap px-4 py-3 text-right font-medium">操作</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-default">
                 <template v-for="item in artifacts" :key="item.request_hash">
-                  <tr class="hover:bg-muted/15 transition-colors">
+                  <tr class="transition-colors hover:bg-muted/40">
                     <!-- 展开按钮 -->
-                    <td class="p-3">
+                    <td class="px-4 py-3">
                       <button
                         type="button"
-                        class="text-muted hover:text-default cursor-pointer"
+                        class="flex size-8 items-center justify-center rounded-md text-muted hover:bg-muted hover:text-default cursor-pointer"
                         :title="expandedRows.has(item.request_hash) ? '收起文件清单' : '展开文件清单'"
                         @click="toggleExpand(item.request_hash)"
                       >
@@ -329,42 +328,42 @@ onMounted(() => {
                     </td>
 
                     <!-- 设备型号 -->
-                    <td class="p-3 font-semibold text-highlighted">
+                    <td class="px-4 py-3 font-medium text-highlighted">
                       {{ item.profile }}
-                      <div class="text-[10px] text-muted font-mono">{{ item.request_hash }}</div>
+                      <div class="font-mono text-[11px] font-normal text-muted">{{ item.request_hash }}</div>
                     </td>
 
                     <!-- 发行版 -->
-                    <td class="p-3 text-muted">
+                    <td class="px-4 py-3 text-xs text-muted">
                       {{ item.distro }} · {{ item.version }} · {{ item.target }}
                     </td>
 
                     <!-- 大小 -->
-                    <td class="p-3 font-mono font-medium text-highlighted">
+                    <td class="px-4 py-3 font-mono text-xs font-medium text-highlighted">
                       {{ formatBytes(item.bytes) }}
                     </td>
 
                     <!-- 文件数 -->
-                    <td class="p-3 text-muted font-mono">
+                    <td class="px-4 py-3 font-mono text-xs text-muted">
                       {{ item.files.length }} 个文件
                     </td>
 
                     <!-- 生成时间 -->
-                    <td class="p-3 text-muted" :title="absoluteTime(item.created_at)">
+                    <td class="whitespace-nowrap px-4 py-3 text-xs text-muted" :title="absoluteTime(item.created_at)">
                       {{ relativeTime(item.created_at) }}
                     </td>
 
                     <!-- 过期时间 -->
-                    <td class="p-3 text-muted" :title="absoluteTime(item.expires_at)">
+                    <td class="whitespace-nowrap px-4 py-3 text-xs text-muted" :title="absoluteTime(item.expires_at)">
                       {{ item.expires_at ? relativeTime(item.expires_at) : '永久保留' }}
                     </td>
 
                     <!-- 操作 -->
-                    <td class="p-3 text-right">
+                    <td class="px-4 py-3 text-right">
                       <UButton
                         color="error"
                         variant="ghost"
-                        size="xs"
+                        size="sm"
                         icon="i-lucide-trash-2"
                         @click="confirmDeleteItem(item.request_hash)"
                       >
@@ -374,16 +373,16 @@ onMounted(() => {
                   </tr>
 
                   <!-- 展开的详细文件清单 -->
-                  <tr v-if="expandedRows.has(item.request_hash)" class="bg-muted/10">
-                    <td colspan="8" class="p-3 pl-12">
-                      <p class="text-[11px] font-medium text-muted mb-1.5">包含的文件清单：</p>
+                  <tr v-if="expandedRows.has(item.request_hash)" class="bg-muted/40">
+                    <td colspan="8" class="px-4 py-4 sm:pl-16">
+                      <p class="mb-2 text-xs font-medium text-muted">包含的文件清单：</p>
                       <ul class="space-y-1 font-mono text-xs">
                         <li v-for="file in item.files" :key="file" class="flex items-center gap-2">
-                          <UIcon name="i-lucide-file-archive" class="size-3.5 text-muted" />
+                          <UIcon name="i-lucide-file-archive" class="size-3.5 shrink-0 text-muted" />
                           <NuxtLink
                             :to="`/store/${item.request_hash}/${file}`"
                             target="_blank"
-                            class="hover:underline text-primary"
+                            class="truncate text-default hover:text-highlighted hover:underline"
                           >
                             {{ file }}
                           </NuxtLink>
@@ -410,36 +409,37 @@ onMounted(() => {
     <UModal v-model:open="cleanDialogOpen" :title="scopeTitles[currentScope]">
       <template #body>
         <div class="space-y-4">
-          <p class="text-xs text-muted">{{ scopeDescriptions[currentScope] }}</p>
+          <p class="text-sm text-muted">{{ scopeDescriptions[currentScope] }}</p>
 
           <div v-if="dryRunLoading" class="py-6 text-center text-muted">
-            <UIcon name="i-lucide-loader-2" class="size-6 animate-spin mx-auto mb-2 text-primary" />
-            <p class="text-xs">正在分析磁盘占用与预估释放空间 (Dry Run)…</p>
+            <UIcon name="i-lucide-loader-2" class="mx-auto mb-2 size-6 animate-spin text-primary" />
+            <p class="text-sm">正在分析磁盘占用与预估释放空间 (Dry Run)…</p>
           </div>
 
-          <div v-else-if="dryRunResult" class="rounded-lg border border-default p-4 bg-muted/5 space-y-2">
-            <h4 class="text-xs font-semibold text-default">预演清理结果：</h4>
-            <div class="flex items-center justify-between text-xs">
+          <div v-else-if="dryRunResult" class="space-y-2 rounded-lg bg-muted/40 p-4">
+            <h4 class="text-sm font-semibold text-highlighted">预演清理结果：</h4>
+            <div class="flex items-center justify-between gap-4 text-sm">
               <span class="text-muted">预计删除条目数：</span>
-              <span class="font-mono font-bold">{{ dryRunResult.items }} 项</span>
+              <span class="font-mono font-semibold">{{ dryRunResult.items }} 项</span>
             </div>
-            <div class="flex items-center justify-between text-xs">
+            <div class="flex items-center justify-between gap-4 text-sm">
               <span class="text-muted">预计释放磁盘空间：</span>
-              <span class="font-mono font-bold text-success">{{ formatBytes(dryRunResult.bytes) }}</span>
+              <span class="font-mono font-semibold text-success">{{ formatBytes(dryRunResult.bytes) }}</span>
             </div>
           </div>
         </div>
       </template>
 
       <template #footer>
-        <div class="flex justify-end gap-2 w-full">
-          <UButton color="neutral" variant="ghost" :disabled="executingClean" @click="cleanDialogOpen = false">
+        <div class="flex w-full items-center justify-end gap-2">
+          <UButton color="neutral" variant="ghost" :disabled="executingClean" class="min-h-10" @click="cleanDialogOpen = false">
             取消
           </UButton>
           <UButton
             color="error"
             :loading="executingClean"
             :disabled="dryRunLoading || dryRunResult?.items === 0"
+            class="min-h-10"
             @click="confirmExecuteClean"
           >
             确认立即清理

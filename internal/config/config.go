@@ -97,6 +97,8 @@ type Build struct {
 	AllowDefaults         bool     `yaml:"allow_defaults"`
 	MaxDefaultsLength     int      `yaml:"max_defaults_length"`
 	MaxCustomRootfsSizeMB int      `yaml:"max_custom_rootfs_size_mb"`
+	DefaultRootfsSizeMB   int      `yaml:"default_rootfs_size_mb"`
+	DefaultKernelSizeMB   int      `yaml:"default_kernel_size_mb"`
 	RepositoryAllowList   []string `yaml:"repository_allow_list"`
 }
 
@@ -170,9 +172,9 @@ type Diagnostics struct {
 
 func Default() Config {
 	return Config{
-		Server:      Server{Listen: ":8000", DefaultDistro: "openwrt", CORS: CORS{PublicOrigins: []string{"*"}, AdminOrigins: []string{}}},
-		Log:         Log{Format: "json", Level: "info"},
-		DataDir:     "data",
+		Server:  Server{Listen: ":8000", DefaultDistro: "openwrt", CORS: CORS{PublicOrigins: []string{"*"}, AdminOrigins: []string{}}},
+		Log:     Log{Format: "json", Level: "info"},
+		DataDir: "data",
 		Admin: Admin{
 			SessionTTL:         24 * time.Hour,
 			AccessTokenTTL:     15 * time.Minute,
@@ -225,12 +227,25 @@ var overlayAllowed = map[string]map[string]bool{
 	"server":      {"default_distro": true, "cors": true},
 	"admin":       {"session_ttl": true, "access_token_ttl": true, "refresh_token_ttl": true, "refresh_absolute_ttl": true, "oidc": true},
 	"queue":       {"max_concurrent_builds": true, "max_pending_jobs": true, "job_timeout": true, "build_ttl": true, "build_unversioned_ttl": true, "build_defaults_ttl": true, "build_failure_ttl": true},
-	"build":       {"allow_defaults": true, "max_defaults_length": true, "max_custom_rootfs_size_mb": true, "repository_allow_list": true},
+	"build":       {"allow_defaults": true, "max_defaults_length": true, "max_custom_rootfs_size_mb": true, "default_rootfs_size_mb": true, "default_kernel_size_mb": true, "repository_allow_list": true},
 	"cleaner":     {"interval": true, "orphan_grace": true},
 	"runtime":     {"rolling_recheck": true, "scavenger_interval": true, "pull_policy": true, "memory_limit": true, "cpus": true},
 	"runner":      {"verbose": true, "cache": true, "mirrors": true},
 	"metadata":    {"refresh_interval": true, "cache_ttl": true},
 	"diagnostics": {"retention": true, "keep_container_ttl": true, "max_kept": true},
+}
+
+// OverlayAllowed 返回 SQLite 配置覆盖白名单的副本，供设置 schema 与测试核对。
+func OverlayAllowed() map[string]map[string]bool {
+	allowed := make(map[string]map[string]bool, len(overlayAllowed))
+	for section, fields := range overlayAllowed {
+		copied := make(map[string]bool, len(fields))
+		for key, ok := range fields {
+			copied[key] = ok
+		}
+		allowed[section] = copied
+	}
+	return allowed
 }
 
 // Overlay 把部分配置（YAML/JSON）叠加到现有配置上，仅覆盖白名单内出现的字段。
@@ -437,6 +452,16 @@ func (c Config) Validate() error {
 	}
 	if c.Build.MaxCustomRootfsSizeMB <= 0 {
 		return errors.New("build.max_custom_rootfs_size_mb: 必须大于 0")
+	}
+	if c.Build.DefaultRootfsSizeMB < 0 {
+		return errors.New("build.default_rootfs_size_mb: 不得小于 0")
+	}
+	// 默认值会注入到未指定 rootfs_size_mb 的请求，必须落在公开请求允许的上限内。
+	if c.Build.DefaultRootfsSizeMB > c.Build.MaxCustomRootfsSizeMB {
+		return errors.New("build.default_rootfs_size_mb: 不得大于 build.max_custom_rootfs_size_mb")
+	}
+	if c.Build.DefaultKernelSizeMB < 0 {
+		return errors.New("build.default_kernel_size_mb: 不得小于 0")
 	}
 	if c.Diagnostics.MaxKept < 0 {
 		return errors.New("diagnostics.max_kept: 不得小于 0")

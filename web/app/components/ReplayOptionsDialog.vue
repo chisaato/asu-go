@@ -50,29 +50,29 @@ function submit() {
   >
     <template #body>
       <div class="space-y-4">
-        <div v-if="jobId" class="rounded-lg bg-muted/10 p-3 text-xs">
-          <span class="text-muted">任务：</span><span class="font-mono">{{ jobId }}</span>
+        <div v-if="jobId" class="rounded-lg bg-muted/40 p-3 text-xs">
+          <span class="text-muted">任务：</span><span class="break-all font-mono">{{ jobId }}</span>
         </div>
 
         <label class="block">
-          <span class="text-xs font-medium text-muted block mb-1.5">本次构建超时</span>
-          <UInput v-model="params.job_timeout" placeholder="例如 30m、1h（留空用全局设置）" />
-          <span class="text-[11px] text-muted mt-1 block">Go duration 格式，仅作用于本次构建</span>
+          <span class="mb-1.5 block text-sm font-medium text-default">本次构建超时</span>
+          <UInput v-model="params.job_timeout" placeholder="例如 30m、1h（留空用全局设置）" class="h-10 w-full" />
+          <span class="mt-1 block text-xs text-muted">Go duration 格式，仅作用于本次构建</span>
         </label>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <USwitch v-model="params.verbose" label="详细日志 (verbose)" />
           <USwitch v-model="params.keep_container" label="失败时保留容器" />
           <USwitch v-model="params.skip_limits" label="跳过参数限制校验" />
         </div>
 
         <label class="block">
-          <span class="text-xs font-medium text-muted block mb-1.5">镜像 Tag 覆盖（可选）</span>
-          <UInput v-model="params.image_tag" placeholder="例如 24.10.0" />
+          <span class="mb-1.5 block text-sm font-medium text-default">镜像 Tag 覆盖（可选）</span>
+          <UInput v-model="params.image_tag" placeholder="例如 24.10.0" class="h-10 w-full" />
         </label>
 
         <label class="block">
-          <span class="text-xs font-medium text-muted block mb-1.5">镜像拉取策略</span>
+          <span class="mb-1.5 block text-sm font-medium text-default">镜像拉取策略</span>
           <USelect
             v-model="params.pull_policy"
             :items="[
@@ -88,9 +88,9 @@ function submit() {
       </div>
     </template>
     <template #footer>
-      <div class="flex justify-end gap-2 w-full">
-        <UButton color="neutral" variant="ghost" :disabled="busy" @click="close">取消</UButton>
-        <UButton color="primary" :loading="busy" @click="submit">提交</UButton>
+      <div class="flex w-full items-center justify-end gap-2">
+        <UButton color="neutral" variant="ghost" :disabled="busy" class="min-h-10" @click="close">取消</UButton>
+        <UButton color="primary" :loading="busy" class="min-h-10" @click="submit">提交</UButton>
       </div>
     </template>
   </UModal>

@@ -30,7 +30,7 @@ async function copyHash() {
     <button
       v-if="props.copyable && props.hash"
       type="button"
-      class="text-muted hover:text-default transition-colors p-0.5 rounded cursor-pointer"
+      class="text-muted hover:text-default transition-colors p-1 rounded-md cursor-pointer"
       :title="copied ? '已复制' : '复制完整 Hash'"
       @click.stop="copyHash"
     >

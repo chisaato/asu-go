@@ -37,6 +37,7 @@ type Job struct {
 	RepositoriesMode              string
 	RepositoryKeys                []string
 	RootFSSizeMB                  int
+	KernelSizeMB                  int
 	Filesystem                    string
 	DiffPackages                  bool
 	Verbose, KeepContainer, Setup bool

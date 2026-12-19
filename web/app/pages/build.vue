@@ -231,18 +231,18 @@ async function submitBuild() {
 </script>
 
 <template>
-  <div class="space-y-6 max-w-5xl">
+  <div class="mx-auto w-full max-w-6xl space-y-6">
     <!-- 头部说明 -->
-    <div class="flex flex-wrap items-center justify-between gap-4">
+    <div class="flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 class="text-xl sm:text-2xl font-bold tracking-tight">手动固件构建器</h1>
-        <p class="text-xs sm:text-sm text-muted">管理员直接在线配置构建参数并发起验证，无需借助 LuCI 或命令行</p>
+        <h1 class="text-xl font-semibold tracking-tight text-highlighted sm:text-2xl">手动固件构建器</h1>
+        <p class="mt-1 text-sm text-muted">管理员直接在线配置构建参数并发起验证，无需借助 LuCI 或命令行</p>
       </div>
       <UButton
         color="neutral"
         variant="outline"
-        size="sm"
         icon="i-lucide-rotate-ccw"
+        class="min-h-10"
         @click="packages = ['luci-ssl', 'curl', 'htop']"
       >
         重置软件包
@@ -251,20 +251,19 @@ async function submitBuild() {
 
     <form class="space-y-6" @submit.prevent="submitBuild">
       <!-- 步骤 1: 目标平台与设备 (纯下拉与联动选择) -->
-      <UCard class="p-5 sm:p-6">
-        <div class="flex items-center gap-2.5 mb-4 sm:mb-5">
-          <span class="flex size-6 items-center justify-center rounded-full bg-primary text-white text-xs font-bold">1</span>
-          <h2 class="text-sm font-semibold tracking-wide text-highlighted">选择发行版与设备 Profile</h2>
+      <UCard>
+        <div class="mb-4 flex items-center gap-2 sm:mb-5">
+          <span class="flex size-6 items-center justify-center rounded-md bg-muted text-xs font-semibold text-muted">1</span>
+          <h2 class="text-sm font-semibold text-highlighted">选择发行版与设备 Profile</h2>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <!-- 发行版下拉 -->
           <UFormField label="发行版 (Distro)">
             <USelect
               v-model="distro"
               :items="distroOptions"
               value-key="value"
-              size="md"
               class="w-full font-medium"
             />
           </UFormField>
@@ -274,7 +273,6 @@ async function submitBuild() {
             <USelect
               v-model="version"
               :items="versionOptions"
-              size="md"
               class="w-full font-mono font-medium"
             />
           </UFormField>
@@ -286,7 +284,6 @@ async function submitBuild() {
               :items="targetOptions"
               :create-item="true"
               placeholder="选择或输入 Target"
-              size="md"
               class="w-full font-mono font-medium"
             />
           </UFormField>
@@ -298,7 +295,6 @@ async function submitBuild() {
               :items="profileOptions"
               :create-item="true"
               placeholder="选择或输入 Profile"
-              size="md"
               class="w-full font-mono font-medium"
             />
           </UFormField>
@@ -306,10 +302,10 @@ async function submitBuild() {
       </UCard>
 
       <!-- 步骤 2: 软件包定制 -->
-      <UCard class="p-5 sm:p-6">
-        <div class="flex items-center gap-2.5 mb-4 sm:mb-5">
-          <span class="flex size-6 items-center justify-center rounded-full bg-primary text-white text-xs font-bold">2</span>
-          <h2 class="text-sm font-semibold tracking-wide text-highlighted">软件包定制 (Packages)</h2>
+      <UCard>
+        <div class="mb-4 flex items-center gap-2 sm:mb-5">
+          <span class="flex size-6 items-center justify-center rounded-md bg-muted text-xs font-semibold text-muted">2</span>
+          <h2 class="text-sm font-semibold text-highlighted">软件包定制 (Packages)</h2>
         </div>
 
         <PackageInput
@@ -318,32 +314,31 @@ async function submitBuild() {
         />
       </UCard>
 
-      <!-- 步骤 3: 高级构建选项 (删除生硬切线，微卡片自然分组，协调边框无脏阴影) -->
-      <UCard class="p-5 sm:p-6">
-        <div class="flex items-center justify-between mb-4 sm:mb-5">
-          <div class="flex items-center gap-2.5">
-            <span class="flex size-6 items-center justify-center rounded-full bg-primary text-white text-xs font-bold">3</span>
-            <h2 class="text-sm font-semibold tracking-wide text-highlighted">高级定制选项</h2>
+      <!-- 步骤 3: 高级构建选项 -->
+      <UCard>
+        <div class="mb-4 flex items-center justify-between gap-2 sm:mb-5">
+          <div class="flex items-center gap-2">
+            <span class="flex size-6 items-center justify-center rounded-md bg-muted text-xs font-semibold text-muted">3</span>
+            <h2 class="text-sm font-semibold text-highlighted">高级定制选项</h2>
           </div>
           <UButton
             color="neutral"
             variant="ghost"
-            size="sm"
             :icon="showAdvanced ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
+            class="min-h-10"
             @click="showAdvanced = !showAdvanced"
           >
             {{ showAdvanced ? '收起高级设置' : '展开高级设置' }}
           </UButton>
         </div>
 
-        <div v-show="showAdvanced" class="space-y-5">
-          <!-- 核心构建微调参数网格 (直接使用标准表单项，杜绝框套框) -->
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div v-show="showAdvanced" class="space-y-6">
+          <!-- 核心构建微调参数网格 -->
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <UFormField label="文件系统类型 (Filesystem)">
               <USelect
                 v-model="filesystem"
                 :items="['squashfs', 'ext4', 'initramfs']"
-                size="md"
                 class="w-full"
               />
             </UFormField>
@@ -353,8 +348,7 @@ async function submitBuild() {
                 v-model.number="rootfsSizeMb"
                 type="number"
                 placeholder="例如 128 (可选)"
-                size="md"
-                class="w-full"
+                class="h-10 w-full"
               />
             </UFormField>
 
@@ -366,20 +360,19 @@ async function submitBuild() {
                   { label: '覆盖模式 (replace)', value: 'replace' }
                 ]"
                 value-key="value"
-                size="md"
                 class="w-full"
               />
             </UFormField>
 
             <UFormField label="增量包记录 (diff_packages)">
-              <div class="flex items-center justify-between h-9 px-3 rounded-md bg-muted/15 border border-default">
+              <div class="flex h-10 items-center justify-between rounded-lg bg-muted px-3">
                 <span class="text-xs text-muted">仅记录增量包</span>
                 <USwitch v-model="diffPackages" size="sm" />
               </div>
             </UFormField>
           </div>
 
-          <!-- 自定义脚本 UCI defaults (直接呈现，无多余外壳) -->
+          <!-- 自定义脚本 UCI defaults -->
           <UFormField
             label="首次开机初始化脚本 (UCI /etc/uci-defaults)"
             description="构建进固件的首次开机执行命令 (Shell Script)"
@@ -392,18 +385,18 @@ async function submitBuild() {
 uci set system.@system[0].zonename='Asia/Shanghai'
 uci commit system
 exit 0"
-              class="font-mono text-xs w-full"
+              class="w-full font-mono text-xs"
             />
           </UFormField>
 
-          <!-- 自定义 OPKG 软件源与公钥 (双栏标准表单) -->
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <!-- 自定义 OPKG 软件源与公钥 -->
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <UFormField label="额外自定义软件源 (每行一条 URL)">
               <UTextarea
                 v-model="customRepos"
                 :rows="3"
                 placeholder="https://example.com/openwrt/packages"
-                class="font-mono text-xs w-full"
+                class="w-full font-mono text-xs"
               />
             </UFormField>
 
@@ -412,7 +405,7 @@ exit 0"
                 v-model="repoKeys"
                 :rows="3"
                 placeholder="25120xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
-                class="font-mono text-xs w-full"
+                class="w-full font-mono text-xs"
               />
             </UFormField>
           </div>
@@ -420,41 +413,38 @@ exit 0"
       </UCard>
 
       <!-- 步骤 4: 实时 JSON 预览与导入导出 -->
-      <UCard class="p-5 sm:p-6">
-        <div class="flex items-center gap-2.5 mb-4 sm:mb-5">
-          <span class="flex size-6 items-center justify-center rounded-full bg-primary text-white text-xs font-bold">4</span>
-          <h2 class="text-sm font-semibold tracking-wide text-highlighted">请求报文预览 (API Payload)</h2>
+      <UCard>
+        <div class="mb-4 flex items-center gap-2 sm:mb-5">
+          <span class="flex size-6 items-center justify-center rounded-md bg-muted text-xs font-semibold text-muted">4</span>
+          <h2 class="text-sm font-semibold text-highlighted">请求报文预览 (API Payload)</h2>
         </div>
 
         <RequestPreview
-          :payload="requestPayload"
+          :request-data="requestPayload"
           @import="handleImportJson"
         />
       </UCard>
 
       <!-- 提交与错误提示 -->
-      <div class="space-y-3 pt-2">
-        <div v-if="submitError" class="p-4 rounded-xl bg-error/10 border border-error/20 text-error text-sm flex items-center gap-2">
-          <UIcon name="i-lucide-alert-circle" class="size-5 shrink-0" />
-          <span>{{ submitError }}</span>
-        </div>
+      <div class="space-y-3">
+        <UAlert v-if="submitError" color="error" variant="soft" :title="submitError" />
 
-        <div class="flex items-center justify-end gap-3">
+        <div class="flex flex-col gap-3 sm:flex-row sm:justify-end">
           <UButton
             type="button"
             color="neutral"
             variant="outline"
-            size="md"
             to="/jobs"
+            class="min-h-11 justify-center"
           >
             返回任务列表
           </UButton>
           <UButton
             type="submit"
             color="primary"
-            size="md"
             icon="i-lucide-rocket"
             :loading="submitting"
+            class="min-h-11 justify-center"
           >
             立即提交构建请求
           </UButton>

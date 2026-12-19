@@ -6,7 +6,7 @@ export default defineAppConfig({
     },
     card: {
       slots: {
-        root: 'rounded-xl border border-default bg-elevated/70 transition-all duration-150',
+        root: 'rounded-xl border border-default bg-elevated',
         body: 'p-4 sm:p-5'
       }
     }

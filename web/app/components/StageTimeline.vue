@@ -57,47 +57,44 @@ function getStepStatus(stepKey: string, altKeys: string[] = []): 'completed' | '
   <div class="w-full space-y-4">
     <!-- 进度条 -->
     <div class="relative w-full">
-      <UProgress :value="currentPercent" :color="status === 'failed' ? 'error' : 'primary'" class="h-2" />
+      <UProgress :value="currentPercent" :color="status === 'failed' ? 'error' : 'primary'" class="h-1.5" />
     </div>
 
     <!-- 步骤卡片横向排列 -->
-    <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2 text-xs">
+    <div class="grid grid-cols-2 gap-2 text-xs sm:grid-cols-3 md:grid-cols-6">
       <div
         v-for="step in steps"
         :key="step.key"
-        class="rounded-lg border p-2.5 transition-colors flex flex-col justify-between"
-        :class="{
-          'border-primary bg-primary/5 text-primary': getStepStatus(step.key, step.altKeys) === 'active',
-          'border-success/40 bg-success/5 text-default': getStepStatus(step.key, step.altKeys) === 'completed',
-          'border-error bg-error/5 text-error': getStepStatus(step.key, step.altKeys) === 'failed',
-          'border-default text-muted': getStepStatus(step.key, step.altKeys) === 'pending'
-        }"
+        class="flex flex-col justify-between gap-2 rounded-lg bg-muted/40 p-3"
       >
-        <div class="flex items-center gap-1.5 font-medium">
+        <div
+          class="flex items-center gap-1.5 font-medium"
+          :class="getStepStatus(step.key, step.altKeys) === 'active' ? 'text-highlighted' : getStepStatus(step.key, step.altKeys) === 'failed' ? 'text-error' : 'text-default'"
+        >
           <UIcon
             v-if="getStepStatus(step.key, step.altKeys) === 'completed'"
             name="i-lucide-check-circle"
-            class="size-3.5 text-success shrink-0"
+            class="size-3.5 shrink-0 text-success"
           />
           <UIcon
             v-else-if="getStepStatus(step.key, step.altKeys) === 'active'"
             name="i-lucide-loader-2"
-            class="size-3.5 text-primary animate-spin shrink-0"
+            class="size-3.5 shrink-0 animate-spin text-primary"
           />
           <UIcon
             v-else-if="getStepStatus(step.key, step.altKeys) === 'failed'"
             name="i-lucide-alert-circle"
-            class="size-3.5 text-error shrink-0"
+            class="size-3.5 shrink-0 text-error"
           />
           <UIcon
             v-else
             name="i-lucide-circle"
-            class="size-3.5 text-muted shrink-0"
+            class="size-3.5 shrink-0 text-muted"
           />
           <span class="truncate">{{ step.label }}</span>
         </div>
 
-        <div class="mt-2 text-[10px] text-muted truncate">
+        <div class="truncate font-mono text-[11px] text-muted">
           <span v-if="getStepStage(step.key, step.altKeys)">
             {{ absoluteTime(getStepStage(step.key, step.altKeys)!.at) }}
           </span>

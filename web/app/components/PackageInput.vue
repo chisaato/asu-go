@@ -69,19 +69,19 @@ function handleKeyDown(e: KeyboardEvent) {
 </script>
 
 <template>
-  <div class="space-y-3">
+  <div class="space-y-4">
     <!-- 输入框与自动补全 -->
     <div class="relative">
-      <div class="flex items-center gap-2">
+      <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
         <UInput
           v-model="inputVal"
           placeholder="输入软件包名（回车添加，支持 -pkg 排除）..."
           icon="i-lucide-box"
-          class="flex-1"
+          class="h-10 flex-1"
           @focus="showDropdown = true"
           @keydown="handleKeyDown"
         />
-        <UButton color="primary" variant="soft" size="sm" @click="addPackage(inputVal)">
+        <UButton color="primary" variant="soft" class="min-h-10 sm:min-h-0" @click="addPackage(inputVal)">
           添加
         </UButton>
       </div>
@@ -89,34 +89,34 @@ function handleKeyDown(e: KeyboardEvent) {
       <!-- 自动补全下拉 -->
       <div
         v-if="showDropdown && suggestions.length > 0"
-        class="absolute left-0 right-0 top-full mt-1 z-20 max-h-48 overflow-y-auto rounded-lg border border-default bg-elevated shadow-lg p-1 text-xs"
+        class="absolute left-0 right-0 top-full z-20 mt-1 max-h-48 overflow-y-auto rounded-lg border border-default bg-elevated p-1 text-xs shadow-lg"
       >
         <button
           v-for="s in suggestions"
           :key="s"
           type="button"
-          class="w-full text-left px-2.5 py-1.5 rounded hover:bg-muted/10 transition-colors cursor-pointer flex items-center justify-between"
+          class="flex min-h-10 w-full items-center justify-between rounded-md px-3 text-left transition-colors hover:bg-muted cursor-pointer"
           @click="addPackage(s)"
         >
           <span class="font-mono">{{ s }}</span>
-          <UIcon name="i-lucide-plus" class="size-3 text-muted" />
+          <UIcon name="i-lucide-plus" class="size-3.5 text-muted" />
         </button>
       </div>
     </div>
 
     <!-- 已添加的自定义包 -->
-    <div v-if="customPackages.length > 0" class="space-y-1.5">
+    <div v-if="customPackages.length > 0" class="space-y-2">
       <p class="text-xs font-medium text-muted">用户新增软件包：</p>
-      <div class="flex flex-wrap gap-1.5">
+      <div class="flex flex-wrap gap-2">
         <UBadge
           v-for="pkg in customPackages"
           :key="pkg"
-          color="primary"
+          color="neutral"
           variant="subtle"
-          class="flex items-center gap-1 font-mono text-xs pr-1"
+          class="flex items-center gap-1 pr-1 font-mono text-xs"
         >
           <span>{{ pkg }}</span>
-          <button type="button" class="cursor-pointer hover:text-error" @click="removePackage(pkg)">
+          <button type="button" class="cursor-pointer rounded-sm p-0.5 hover:text-error" @click="removePackage(pkg)">
             <UIcon name="i-lucide-x" class="size-3" />
           </button>
         </UBadge>
@@ -124,21 +124,21 @@ function handleKeyDown(e: KeyboardEvent) {
     </div>
 
     <!-- 设备默认包列表（可点击剔除） -->
-    <div v-if="defaultPackages.length > 0" class="space-y-1.5">
-      <div class="flex items-center justify-between">
+    <div v-if="defaultPackages.length > 0" class="space-y-2">
+      <div class="flex items-center justify-between gap-2">
         <p class="text-xs font-medium text-muted">Profile 预设软件包（点击标签可剔除）：</p>
-        <span class="text-[10px] text-muted">已剔除 {{ excludedPackages.length }} 个</span>
+        <span class="shrink-0 text-[11px] font-mono text-muted">已剔除 {{ excludedPackages.length }} 个</span>
       </div>
-      <div class="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto p-2 rounded-lg border border-default/50 bg-muted/5">
+      <div class="flex max-h-36 flex-wrap gap-1.5 overflow-y-auto rounded-lg bg-muted/40 p-3">
         <button
           v-for="pkg in defaultPackages"
           :key="pkg"
           type="button"
-          class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-mono transition-all cursor-pointer border"
+          class="inline-flex min-h-7 items-center gap-1 rounded-md border px-2 font-mono text-xs transition-colors cursor-pointer"
           :class="[
             excludedPackages.includes(pkg)
               ? 'border-error/40 bg-error/10 text-error line-through'
-              : 'border-default bg-elevated hover:border-primary/50 text-default'
+              : 'border-default bg-elevated text-default hover:bg-muted'
           ]"
           :title="excludedPackages.includes(pkg) ? '点击恢复此包' : '点击剔除此包 (-' + pkg + ')'"
           @click="toggleExcludeDefault(pkg)"

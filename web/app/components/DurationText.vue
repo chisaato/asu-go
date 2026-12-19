@@ -45,7 +45,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <span class="inline-flex items-center gap-1 font-mono text-xs">
+  <span class="inline-flex items-center gap-1 whitespace-nowrap font-mono text-xs">
     <UIcon v-if="isRunning" name="i-lucide-timer" class="size-3 text-info animate-pulse" />
     <span>{{ text }}</span>
   </span>

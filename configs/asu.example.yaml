@@ -56,6 +56,10 @@ build:
   allow_defaults: false
   max_defaults_length: 20480
   max_custom_rootfs_size_mb: 1024
+  # 请求未指定 rootfs_size_mb 时使用的默认分区大小（MB）；0 表示沿用 ImageBuilder 默认。
+  default_rootfs_size_mb: 0
+  # Boot（kernel）分区大小（MB）；0 表示沿用 ImageBuilder 默认（x86 为 32MB）。
+  default_kernel_size_mb: 0
   repository_allow_list: null
 store:
   driver: local

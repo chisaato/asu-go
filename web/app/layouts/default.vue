@@ -54,26 +54,26 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="flex h-dvh w-full overflow-hidden bg-background text-default text-sm">
+  <div class="flex h-dvh w-full overflow-hidden bg-default text-default text-sm">
     <!-- 桌面端侧边栏 (md 及以上) -->
     <aside
-      class="hidden md:flex flex-col border-r border-default bg-elevated/40 transition-all duration-200 select-none shrink-0"
+      class="hidden md:flex flex-col border-r border-default bg-default transition-[width] duration-200 select-none shrink-0"
       :class="isCollapsed ? 'w-20' : 'w-64'"
     >
       <!-- Logo 与产品名 -->
       <div class="flex h-16 items-center justify-between px-4 border-b border-default">
         <NuxtLink to="/" class="flex items-center gap-3 overflow-hidden">
-          <div class="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary text-white font-bold text-base shadow-sm">
+          <div class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary text-white text-base font-semibold">
             A
           </div>
-          <div v-if="!isCollapsed" class="truncate font-bold text-base tracking-tight">
+          <div v-if="!isCollapsed" class="truncate text-base font-semibold tracking-tight text-highlighted">
             <span>ASU-Go</span>
             <span class="ml-1.5 text-xs text-muted font-normal">Admin</span>
           </div>
         </NuxtLink>
         <button
           type="button"
-          class="p-1.5 rounded-lg text-muted hover:text-default hover:bg-muted/10 transition-colors cursor-pointer"
+          class="flex size-10 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-muted hover:text-default transition-colors cursor-pointer"
           :title="isCollapsed ? '展开侧栏' : '收起侧栏'"
           @click="isCollapsed = !isCollapsed"
         >
@@ -82,16 +82,16 @@ onMounted(() => {
       </div>
 
       <!-- 导航链接 -->
-      <nav class="flex-1 space-y-1.5 p-3 overflow-y-auto">
+      <nav class="flex-1 space-y-1 p-3 overflow-y-auto">
         <NuxtLink
           v-for="item in navItems"
           :key="item.to"
           :to="item.to"
-          class="flex items-center gap-3.5 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors"
+          class="flex min-h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors"
           :class="[
             route.path === item.to || (item.to !== '/' && route.path.startsWith(item.to))
-              ? 'bg-primary/10 text-primary font-semibold'
-              : 'text-muted hover:bg-muted/10 hover:text-default'
+              ? 'bg-muted text-highlighted'
+              : 'text-muted hover:bg-muted hover:text-default'
           ]"
           :title="isCollapsed ? item.label : undefined"
         >
@@ -105,7 +105,7 @@ onMounted(() => {
         <!-- 主题切换 -->
         <button
           type="button"
-          class="flex w-full items-center gap-3 px-3 py-2 rounded-lg text-xs text-muted hover:text-default hover:bg-muted/10 transition-colors cursor-pointer"
+          class="flex min-h-10 w-full items-center gap-3 rounded-lg px-3 text-sm text-muted hover:bg-muted hover:text-default transition-colors cursor-pointer"
           :title="colorMode.value === 'dark' ? '切换浅色模式' : '切换深色模式'"
           @click="toggleColorMode"
         >
@@ -116,15 +116,15 @@ onMounted(() => {
         </button>
 
         <!-- 当前用户与登出 -->
-        <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-muted/5">
-          <div class="flex items-center gap-2.5 overflow-hidden">
+        <div class="flex items-center justify-between gap-2 rounded-lg bg-muted/40 px-3 py-2">
+          <div class="flex items-center gap-2 overflow-hidden">
             <UIcon name="i-lucide-user" class="size-4 shrink-0 text-muted" />
             <span v-if="!isCollapsed" class="text-xs truncate font-medium">{{ currentUser }}</span>
           </div>
           <button
             v-if="!isCollapsed"
             type="button"
-            class="text-muted hover:text-error transition-colors p-1 rounded-md cursor-pointer"
+            class="flex size-8 items-center justify-center rounded-md text-muted hover:text-error transition-colors cursor-pointer"
             title="退出登录"
             @click="logout"
           >
@@ -137,42 +137,43 @@ onMounted(() => {
     <!-- 移动端侧边抽屉遮罩与面板 (屏幕小于 md 时生效) -->
     <div
       v-if="mobileDrawerOpen"
-      class="fixed inset-0 z-50 md:hidden bg-black/60 backdrop-blur-sm transition-opacity"
+      class="fixed inset-0 z-50 md:hidden bg-black/60 transition-opacity"
       @click="mobileDrawerOpen = false"
     />
     <aside
-      class="fixed inset-y-0 left-0 z-50 w-72 flex md:hidden flex-col bg-background border-r border-default transform transition-transform duration-200 select-none shadow-2xl"
+      class="fixed inset-y-0 left-0 z-50 w-72 flex md:hidden flex-col bg-default border-r border-default transform transition-transform duration-200 select-none shadow-xl"
       :class="mobileDrawerOpen ? 'translate-x-0' : '-translate-x-full'"
     >
       <div class="flex h-16 items-center justify-between px-4 border-b border-default">
         <NuxtLink to="/" class="flex items-center gap-3" @click="mobileDrawerOpen = false">
-          <div class="flex size-9 items-center justify-center rounded-xl bg-primary text-white font-bold text-base shadow">
+          <div class="flex size-9 items-center justify-center rounded-lg bg-primary text-white text-base font-semibold">
             A
           </div>
-          <div class="font-bold text-base tracking-tight">
+          <div class="text-base font-semibold tracking-tight text-highlighted">
             <span>ASU-Go</span>
             <span class="ml-1.5 text-xs text-muted font-normal">Admin</span>
           </div>
         </NuxtLink>
         <button
           type="button"
-          class="p-2 rounded-lg text-muted hover:text-default"
+          class="flex size-10 items-center justify-center rounded-lg text-muted hover:bg-muted hover:text-default transition-colors"
+          title="关闭菜单"
           @click="mobileDrawerOpen = false"
         >
           <UIcon name="i-lucide-x" class="size-5" />
         </button>
       </div>
 
-      <nav class="flex-1 space-y-2 p-4 overflow-y-auto">
+      <nav class="flex-1 space-y-1 p-3 overflow-y-auto">
         <NuxtLink
           v-for="item in navItems"
           :key="item.to"
           :to="item.to"
-          class="flex items-center gap-3.5 px-4 py-3 rounded-xl text-sm font-medium transition-colors"
+          class="flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors"
           :class="[
             route.path === item.to || (item.to !== '/' && route.path.startsWith(item.to))
-              ? 'bg-primary/10 text-primary font-semibold'
-              : 'text-muted hover:bg-muted/10 hover:text-default'
+              ? 'bg-muted text-highlighted'
+              : 'text-muted hover:bg-muted hover:text-default'
           ]"
           @click="mobileDrawerOpen = false"
         >
@@ -181,23 +182,23 @@ onMounted(() => {
         </NuxtLink>
       </nav>
 
-      <div class="p-4 border-t border-default space-y-3">
+      <div class="p-3 border-t border-default space-y-2">
         <button
           type="button"
-          class="flex w-full items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm text-muted hover:bg-muted/10"
+          class="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-sm text-muted hover:bg-muted hover:text-default transition-colors"
           @click="toggleColorMode"
         >
           <UIcon :name="colorMode.value === 'dark' ? 'i-lucide-moon' : 'i-lucide-sun'" class="size-4" />
           <span>{{ colorMode.value === 'dark' ? '深色模式' : '浅色模式' }}</span>
         </button>
-        <div class="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-muted/5">
+        <div class="flex items-center justify-between gap-2 rounded-lg bg-muted/40 px-3 py-2">
           <div class="flex items-center gap-2">
             <UIcon name="i-lucide-user" class="size-4 text-muted" />
             <span class="text-sm font-medium">{{ currentUser }}</span>
           </div>
           <button
             type="button"
-            class="text-muted hover:text-error p-1 rounded-md"
+            class="flex size-9 items-center justify-center rounded-md text-muted hover:text-error transition-colors"
             title="退出登录"
             @click="logout"
           >
@@ -210,35 +211,35 @@ onMounted(() => {
     <!-- 主展示区 -->
     <div class="flex flex-1 flex-col overflow-hidden min-w-0">
       <!-- 顶栏 -->
-      <header class="flex h-16 items-center justify-between px-4 sm:px-6 border-b border-default bg-elevated/20 shrink-0">
+      <header class="flex h-16 items-center justify-between gap-3 px-4 sm:px-6 border-b border-default bg-default shrink-0">
         <!-- 移动端汉堡菜单 + 面包屑 -->
-        <div class="flex items-center gap-3">
+        <div class="flex min-w-0 items-center gap-2">
           <button
             type="button"
-            class="md:hidden p-2 -ml-2 rounded-lg text-muted hover:text-default hover:bg-muted/10"
+            class="md:hidden flex size-10 -ml-2 items-center justify-center rounded-lg text-muted hover:bg-muted hover:text-default transition-colors"
             title="打开菜单"
             @click="mobileDrawerOpen = true"
           >
             <UIcon name="i-lucide-menu" class="size-5" />
           </button>
-          <div class="flex items-center gap-2 text-xs sm:text-sm">
+          <div class="flex min-w-0 items-center gap-2 text-xs sm:text-sm">
             <span class="text-muted hidden sm:inline">OpenWrt Attended Sysupgrade</span>
-            <span class="text-muted/40 hidden sm:inline">/</span>
-            <span class="font-semibold text-default">
+            <span class="text-muted hidden sm:inline">/</span>
+            <span class="truncate font-medium text-highlighted">
               {{ navItems.find(i => i.to === route.path || (i.to !== '/' && route.path.startsWith(i.to)))?.label ?? '控制台' }}
             </span>
           </div>
         </div>
 
         <!-- 顶栏右侧徽标 -->
-        <div class="flex items-center gap-2.5 sm:gap-3">
+        <div class="flex shrink-0 items-center gap-2 sm:gap-3">
           <!-- 连接状态指示灯 -->
-          <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-default/70 text-xs">
+          <div class="flex items-center gap-2 rounded-full border border-default px-3 py-1 text-xs">
             <span
-              class="size-2 rounded-full"
+              class="size-1.5 rounded-full"
               :class="{
-                'bg-success animate-pulse': sseStatus === 'connected',
-                'bg-warning': sseStatus === 'connecting',
+                'bg-success': sseStatus === 'connected',
+                'bg-warning animate-pulse': sseStatus === 'connecting',
                 'bg-muted': sseStatus === 'disconnected'
               }"
             />
@@ -248,7 +249,7 @@ onMounted(() => {
           </div>
 
           <!-- 版本标识 -->
-          <span class="text-xs font-mono text-muted bg-muted/10 px-2 py-0.5 rounded">v1.0.0</span>
+          <span class="hidden sm:inline text-[11px] font-mono text-muted bg-muted px-2 py-1 rounded-md">v1.0.0</span>
         </div>
       </header>
 

@@ -11,7 +11,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	"github.com/chisaato/asu-go/internal/admin"
 	"github.com/chisaato/asu-go/internal/api"
 	"github.com/chisaato/asu-go/internal/buildreq"
@@ -30,6 +29,7 @@ import (
 	"github.com/chisaato/asu-go/internal/store"
 	"github.com/chisaato/asu-go/internal/stream"
 	"github.com/chisaato/asu-go/internal/webui"
+	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 	"golang.org/x/sync/errgroup"
 )
@@ -122,7 +122,9 @@ func runServe(parent context.Context, cfg config.Config) error {
 	jobs := queue.NewSQLite(database.DB, catalog, meta, buildRunner, queue.Options{
 		Logger: logger, DataDir: cfg.DataDir, MaxConcurrentBuilds: cfg.Queue.MaxConcurrentBuilds, MaxPendingJobs: cfg.Queue.MaxPendingJobs,
 		BuildTTL: cfg.Queue.BuildTTL, BuildUnversionedTTL: cfg.Queue.BuildUnversionedTTL, BuildDefaultsTTL: cfg.Queue.BuildDefaultsTTL, BuildFailureTTL: cfg.Queue.BuildFailureTTL, Retention: cfg.Diagnostics.Retention,
-		Limits: buildreq.Limits{AllowDefaults: cfg.Build.AllowDefaults, MaxDefaultsLength: cfg.Build.MaxDefaultsLength, MaxCustomRootfsSizeMB: cfg.Build.MaxCustomRootfsSizeMB, RepositoryAllowList: cfg.Build.RepositoryAllowList},
+		Limits:              buildreq.Limits{AllowDefaults: cfg.Build.AllowDefaults, MaxDefaultsLength: cfg.Build.MaxDefaultsLength, MaxCustomRootfsSizeMB: cfg.Build.MaxCustomRootfsSizeMB, RepositoryAllowList: cfg.Build.RepositoryAllowList},
+		DefaultRootfsSizeMB: cfg.Build.DefaultRootfsSizeMB,
+		DefaultKernelSizeMB: cfg.Build.DefaultKernelSizeMB,
 	})
 	logService := stream.Service{Hub: hub, Jobs: jobs}
 	admin.RegisterLogs(adminGroup, logService)

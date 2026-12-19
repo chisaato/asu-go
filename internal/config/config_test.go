@@ -168,6 +168,9 @@ func TestValidationPaths(t *testing.T) {
 		{"queue.build_failure_ttl", func(c *Config) { c.Queue.BuildFailureTTL = 0 }},
 		{"build.max_defaults_length", func(c *Config) { c.Build.MaxDefaultsLength = 0 }},
 		{"build.max_custom_rootfs_size_mb", func(c *Config) { c.Build.MaxCustomRootfsSizeMB = 0 }},
+		{"build.default_rootfs_size_mb", func(c *Config) { c.Build.DefaultRootfsSizeMB = -1 }},
+		{"build.default_rootfs_size_mb", func(c *Config) { c.Build.DefaultRootfsSizeMB = c.Build.MaxCustomRootfsSizeMB + 1 }},
+		{"build.default_kernel_size_mb", func(c *Config) { c.Build.DefaultKernelSizeMB = -1 }},
 		{"admin.session_ttl", func(c *Config) { c.Admin.SessionTTL = 0 }},
 		{"metadata.cache_ttl", func(c *Config) { c.Metadata.CacheTTL = 0 }},
 		{"admin.users[0].name", func(c *Config) { c.Admin.Users = []AdminUser{{}} }},
@@ -180,6 +183,21 @@ func TestValidationPaths(t *testing.T) {
 				t.Fatalf("校验错误缺少路径 %s: %v", tc.path, err)
 			}
 		})
+	}
+}
+
+func TestDefaultRootfsSizeMB(t *testing.T) {
+	cfg := Default()
+	if cfg.Build.DefaultRootfsSizeMB != 0 {
+		t.Fatalf("默认应不覆盖: %d", cfg.Build.DefaultRootfsSizeMB)
+	}
+	cfg.Build.DefaultRootfsSizeMB = cfg.Build.MaxCustomRootfsSizeMB
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("等于公开上限应合法: %v", err)
+	}
+	cfg.Build.DefaultRootfsSizeMB = 512
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("合法值应通过: %v", err)
 	}
 }
 

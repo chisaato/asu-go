@@ -185,25 +185,30 @@ async function executeBatchDelete() {
     deleteBusy.value = false
   }
 }
+
+// 手机卡片上的耗时/排队文本
+function queuedText(ms?: number) {
+  return ms ? `${Math.round(ms / 1000)} 秒` : '—'
+}
 </script>
 
 <template>
-  <div class="space-y-5">
+  <div class="mx-auto w-full max-w-6xl space-y-6">
     <!-- 头部 -->
-    <div class="flex flex-wrap items-center justify-between gap-4">
+    <div class="flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 class="text-xl font-bold tracking-tight">任务历史记录</h1>
-        <p class="text-xs text-muted">查询所有历史固件构建、诊断重放与产物留存</p>
+        <h1 class="text-xl font-semibold tracking-tight text-highlighted sm:text-2xl">任务历史记录</h1>
+        <p class="mt-1 text-sm text-muted">查询所有历史固件构建、诊断重放与产物留存</p>
       </div>
 
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
         <!-- 批量操作按钮 -->
         <UButton
           v-if="selectedIds.size > 0"
           color="error"
           variant="soft"
-          size="sm"
           icon="i-lucide-trash-2"
+          class="min-h-10"
           @click="deleteBatchDialogOpen = true"
         >
           批量清理产物 ({{ selectedIds.size }})
@@ -212,9 +217,9 @@ async function executeBatchDelete() {
         <UButton
           color="neutral"
           variant="outline"
-          size="sm"
           icon="i-lucide-refresh-cw"
           :loading="loadStatus === 'pending'"
+          class="min-h-10"
           @click="() => refresh()"
         >
           刷新
@@ -223,28 +228,26 @@ async function executeBatchDelete() {
     </div>
 
     <!-- 过滤器工具栏 -->
-    <div class="flex flex-wrap items-center gap-3 p-3.5 rounded-xl border border-default bg-elevated/70 shadow-xs">
+    <div class="flex flex-col gap-3 rounded-xl border border-default bg-elevated p-4 sm:flex-row sm:items-center">
       <!-- 状态筛选 -->
-      <div class="w-full sm:w-36">
+      <div class="w-full sm:w-40">
         <USelect
           v-model="statusFilter"
           :items="statuses"
-          size="sm"
-          class="w-full"
+          class="h-10 w-full"
         />
       </div>
 
       <!-- 关键字搜索 -->
-      <div class="flex items-center gap-2 flex-1 min-w-[200px] w-full">
+      <div class="flex flex-1 items-center gap-2">
         <UInput
           v-model="searchKeyword"
           placeholder="搜索 Profile 或 Hash 前缀..."
-          size="sm"
           icon="i-lucide-search"
-          class="w-full"
+          class="h-10 w-full"
           @keydown.enter="onSearch"
         />
-        <UButton color="neutral" variant="ghost" size="sm" @click="onSearch">
+        <UButton color="neutral" variant="outline" class="min-h-10 shrink-0 whitespace-nowrap" @click="onSearch">
           查询
         </UButton>
       </div>
@@ -258,146 +261,248 @@ async function executeBatchDelete() {
       @retry="() => refresh()"
     />
 
-    <!-- 表格 -->
-    <div v-else class="rounded-xl border border-default overflow-hidden bg-elevated/60 shadow-xs">
-      <div class="overflow-x-auto">
-        <table class="w-full text-xs text-left min-w-[820px]">
-          <thead class="bg-muted/40 border-b border-default text-muted font-semibold">
-          <tr>
-            <th class="p-3 w-8">
-              <input
-                type="checkbox"
-                :checked="isAllSelected"
-                class="rounded border-default cursor-pointer"
-                @change="toggleSelectAll"
+    <template v-else>
+      <!-- 桌面表格 -->
+      <div class="hidden overflow-hidden rounded-xl border border-default bg-elevated md:block">
+        <div class="overflow-x-auto">
+          <table class="w-full min-w-[880px] text-left text-sm">
+            <thead class="border-b border-default bg-muted/40 text-xs text-muted">
+              <tr>
+                <th class="w-12 px-4 py-3">
+                  <input
+                    type="checkbox"
+                    :checked="isAllSelected"
+                    class="size-4 cursor-pointer rounded border-default accent-primary"
+                    @change="toggleSelectAll"
+                  >
+                </th>
+                <th class="whitespace-nowrap px-4 py-3 font-medium">状态</th>
+                <th class="whitespace-nowrap px-4 py-3 font-medium">任务 Hash</th>
+                <th class="whitespace-nowrap px-4 py-3 font-medium">Profile / 目标平台</th>
+                <th class="whitespace-nowrap px-4 py-3 font-medium">客户端</th>
+                <th class="whitespace-nowrap px-4 py-3 font-medium">排队时长</th>
+                <th class="whitespace-nowrap px-4 py-3 font-medium">构建耗时</th>
+                <th class="whitespace-nowrap px-4 py-3 font-medium">创建时间</th>
+                <th class="whitespace-nowrap px-4 py-3 text-right font-medium">操作</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-default">
+              <tr
+                v-for="job in data?.items ?? []"
+                :key="job.id"
+                class="transition-colors hover:bg-muted/40"
               >
-            </th>
-            <th class="p-3">状态</th>
-            <th class="p-3">任务 Hash</th>
-            <th class="p-3">Profile / 目标平台</th>
-            <th class="p-3">客户端</th>
-            <th class="p-3">排队时长</th>
-            <th class="p-3">构建耗时</th>
-            <th class="p-3">创建时间</th>
-            <th class="p-3 text-right">操作</th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-default">
-          <tr
-            v-for="job in data?.items ?? []"
-            :key="job.id"
-            class="hover:bg-muted/5 transition-colors"
+                <!-- 勾选框 -->
+                <td class="px-4 py-3">
+                  <input
+                    type="checkbox"
+                    :checked="selectedIds.has(job.id)"
+                    class="size-4 cursor-pointer rounded border-default accent-primary"
+                    @change="toggleSelectRow(job.id)"
+                  >
+                </td>
+
+                <!-- 状态 -->
+                <td class="px-4 py-3">
+                  <StatusBadge :status="job.status" />
+                </td>
+
+                <!-- Hash -->
+                <td class="px-4 py-3">
+                  <HashCell :hash="job.id" />
+                </td>
+
+                <!-- 设备与目标 -->
+                <td class="px-4 py-3">
+                  <NuxtLink :to="`/jobs/${job.id}`" class="font-medium text-highlighted hover:underline">
+                    {{ job.profile }}
+                  </NuxtLink>
+                  <div class="text-[11px] font-mono text-muted">
+                    {{ job.distro || 'openwrt' }} · {{ job.version }} · {{ job.target }}
+                  </div>
+                </td>
+
+                <!-- 客户端 -->
+                <td class="px-4 py-3 text-muted">
+                  {{ parseClient(job.client) }}
+                </td>
+
+                <!-- 排队时长 -->
+                <td class="px-4 py-3 font-mono text-xs text-muted">
+                  {{ queuedText(job.queued_ms) }}
+                </td>
+
+                <!-- 构建耗时 -->
+                <td class="px-4 py-3">
+                  <DurationText :started-at="job.started_at" :finished-at="job.finished_at" :duration-ms="job.duration_ms" />
+                </td>
+
+                <!-- 创建时间 -->
+                <td class="whitespace-nowrap px-4 py-3 text-xs text-muted" :title="absoluteTime(job.enqueued_at)">
+                  {{ relativeTime(job.enqueued_at) }}
+                </td>
+
+                <!-- 行操作栏 -->
+                <td class="px-4 py-3 text-right whitespace-nowrap">
+                  <div class="flex items-center justify-end gap-1">
+                    <!-- 查看详情 -->
+                    <UButton
+                      :to="`/jobs/${job.id}`"
+                      color="neutral"
+                      variant="ghost"
+                      size="sm"
+                    >
+                      详情
+                    </UButton>
+
+                    <!-- 取消（仅运行中或排队中） -->
+                    <UButton
+                      v-if="['queued', 'running'].includes(job.status)"
+                      color="error"
+                      variant="ghost"
+                      size="sm"
+                      @click="openCancelDialog(job.id)"
+                    >
+                      取消
+                    </UButton>
+
+                    <!-- 重试（仅失败或超时） -->
+                    <UButton
+                      v-if="['failed', 'timeout'].includes(job.status)"
+                      color="warning"
+                      variant="ghost"
+                      size="sm"
+                      @click="openRetryDialog(job)"
+                    >
+                      重试
+                    </UButton>
+
+                    <!-- 诊断重放 -->
+                    <UButton
+                      v-if="['failed', 'done'].includes(job.status)"
+                      color="neutral"
+                      variant="ghost"
+                      size="sm"
+                      @click="openReplayDialog(job)"
+                    >
+                      重放
+                    </UButton>
+                  </div>
+                </td>
+              </tr>
+
+              <!-- 空态 -->
+              <tr v-if="!data?.items || data.items.length === 0">
+                <td colspan="9" class="p-12 text-center">
+                  <EmptyState title="暂无符合条件的任务记录" description="可尝试修改状态筛选条件或清空搜索关键词" />
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 手机卡片列表 -->
+      <div class="space-y-3 md:hidden">
+        <label class="flex min-h-11 items-center gap-3 px-1 text-xs text-muted">
+          <input
+            type="checkbox"
+            :checked="isAllSelected"
+            class="size-4 cursor-pointer rounded border-default accent-primary"
+            @change="toggleSelectAll"
           >
-            <!-- 勾选框 -->
-            <td class="p-3">
+          <span>全选本页</span>
+        </label>
+
+        <div
+          v-for="job in data?.items ?? []"
+          :key="job.id"
+          class="space-y-3 rounded-xl border border-default bg-elevated p-4"
+        >
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0 space-y-1.5">
+              <div class="flex flex-wrap items-center gap-2">
+                <StatusBadge :status="job.status" />
+                <HashCell :hash="job.id" />
+              </div>
+              <NuxtLink :to="`/jobs/${job.id}`" class="block truncate text-sm font-semibold text-highlighted">
+                {{ job.profile }}
+              </NuxtLink>
+              <p class="truncate font-mono text-[11px] text-muted">
+                {{ job.distro || 'openwrt' }} · {{ job.version }} · {{ job.target }}
+              </p>
+            </div>
+            <label class="flex size-11 shrink-0 items-center justify-center">
               <input
                 type="checkbox"
                 :checked="selectedIds.has(job.id)"
-                class="rounded border-default cursor-pointer"
+                class="size-4 cursor-pointer rounded border-default accent-primary"
                 @change="toggleSelectRow(job.id)"
               >
-            </td>
+            </label>
+          </div>
 
-            <!-- 状态 -->
-            <td class="p-3">
-              <StatusBadge :status="job.status" />
-            </td>
-
-            <!-- Hash -->
-            <td class="p-3">
-              <HashCell :hash="job.id" />
-            </td>
-
-            <!-- 设备与目标 -->
-            <td class="p-3">
-              <NuxtLink :to="`/jobs/${job.id}`" class="font-semibold text-primary hover:underline">
-                {{ job.profile }}
-              </NuxtLink>
-              <div class="text-[10px] text-muted">
-                {{ job.distro || 'openwrt' }} · {{ job.version }} · {{ job.target }}
-              </div>
-            </td>
-
-            <!-- 客户端 -->
-            <td class="p-3 text-muted">
-              {{ parseClient(job.client) }}
-            </td>
-
-            <!-- 排队时长 -->
-            <td class="p-3 text-muted">
-              {{ job.queued_ms ? `${Math.round(job.queued_ms / 1000)} 秒` : '—' }}
-            </td>
-
-            <!-- 构建耗时 -->
-            <td class="p-3">
+          <div class="grid grid-cols-2 gap-x-4 gap-y-2 text-xs text-muted">
+            <span class="flex min-w-0 items-center gap-1.5">
+              <UIcon name="i-lucide-laptop" class="size-3.5 shrink-0" />
+              <span class="truncate">{{ parseClient(job.client) }}</span>
+            </span>
+            <span class="flex min-w-0 items-center gap-1.5">
+              <UIcon name="i-lucide-timer" class="size-3.5 shrink-0" />
               <DurationText :started-at="job.started_at" :finished-at="job.finished_at" :duration-ms="job.duration_ms" />
-            </td>
+            </span>
+            <span class="flex min-w-0 items-center gap-1.5">
+              <UIcon name="i-lucide-hourglass" class="size-3.5 shrink-0" />
+              <span class="truncate">排队 {{ queuedText(job.queued_ms) }}</span>
+            </span>
+            <span class="flex min-w-0 items-center gap-1.5" :title="absoluteTime(job.enqueued_at)">
+              <UIcon name="i-lucide-calendar-clock" class="size-3.5 shrink-0" />
+              <span class="truncate">{{ relativeTime(job.enqueued_at) }}</span>
+            </span>
+          </div>
 
-            <!-- 创建时间 -->
-            <td class="p-3 text-muted" :title="absoluteTime(job.enqueued_at)">
-              {{ relativeTime(job.enqueued_at) }}
-            </td>
+          <div class="flex flex-wrap items-center gap-2 border-t border-default pt-3">
+            <UButton :to="`/jobs/${job.id}`" color="neutral" variant="outline" class="min-h-11 flex-1">
+              详情
+            </UButton>
+            <UButton
+              v-if="['queued', 'running'].includes(job.status)"
+              color="error"
+              variant="soft"
+              class="min-h-11 flex-1"
+              @click="openCancelDialog(job.id)"
+            >
+              取消
+            </UButton>
+            <UButton
+              v-if="['failed', 'timeout'].includes(job.status)"
+              color="warning"
+              variant="soft"
+              class="min-h-11 flex-1"
+              @click="openRetryDialog(job)"
+            >
+              重试
+            </UButton>
+            <UButton
+              v-if="['failed', 'done'].includes(job.status)"
+              color="neutral"
+              variant="ghost"
+              class="min-h-11 flex-1"
+              @click="openReplayDialog(job)"
+            >
+              重放
+            </UButton>
+          </div>
+        </div>
 
-            <!-- 行操作栏 -->
-            <td class="p-3 text-right whitespace-nowrap space-x-1">
-              <!-- 查看详情 -->
-              <UButton
-                :to="`/jobs/${job.id}`"
-                color="neutral"
-                variant="ghost"
-                size="xs"
-              >
-                详情
-              </UButton>
-
-              <!-- 取消（仅运行中或排队中） -->
-              <UButton
-                v-if="['queued', 'running'].includes(job.status)"
-                color="error"
-                variant="ghost"
-                size="xs"
-                @click="openCancelDialog(job.id)"
-              >
-                取消
-              </UButton>
-
-              <!-- 重试（仅失败或超时） -->
-              <UButton
-                v-if="['failed', 'timeout'].includes(job.status)"
-                color="warning"
-                variant="ghost"
-                size="xs"
-                @click="openRetryDialog(job)"
-              >
-                重试
-              </UButton>
-
-              <!-- 诊断重放 -->
-              <UButton
-                v-if="['failed', 'done'].includes(job.status)"
-                color="neutral"
-                variant="ghost"
-                size="xs"
-                @click="openReplayDialog(job)"
-              >
-                重放
-              </UButton>
-            </td>
-          </tr>
-
-          <!-- 空态 -->
-          <tr v-if="!data?.items || data.items.length === 0">
-            <td colspan="9" class="p-12 text-center">
-              <EmptyState title="暂无符合条件的任务记录" description="可尝试修改状态筛选条件或清空搜索关键词" />
-            </td>
-          </tr>
-        </tbody>
-      </table>
+        <div v-if="!data?.items || data.items.length === 0" class="rounded-xl border border-default bg-elevated">
+          <EmptyState title="暂无符合条件的任务记录" description="可尝试修改状态筛选条件或清空搜索关键词" />
+        </div>
       </div>
-    </div>
+    </template>
 
     <!-- 分页器 -->
-    <div class="flex flex-wrap items-center justify-between gap-4 pt-2">
+    <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
       <p class="text-xs text-muted">
         共 {{ data?.total ?? 0 }} 条任务记录 · 每页 {{ pageSize }} 条
       </p>
@@ -406,7 +511,7 @@ async function executeBatchDelete() {
         :total="data?.total ?? 0"
         :items-per-page="pageSize"
         :sibling-count="1"
-        size="sm"
+        class="self-center sm:self-auto"
       />
     </div>
 

@@ -140,84 +140,87 @@ function downloadLog() {
 </script>
 
 <template>
-  <div class="relative flex flex-col h-full rounded-lg border border-default bg-[#0d1117] text-[#c9d1d9] overflow-hidden">
+  <div class="terminal relative flex h-full flex-col overflow-hidden rounded-xl border">
     <!-- 终端工具栏 -->
-    <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-white/10 bg-[#161b22] text-xs">
+    <div class="terminal-chrome flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2 text-xs">
       <!-- 搜索区 -->
-      <div class="flex items-center gap-1.5 max-w-xs">
+      <div class="flex min-w-0 flex-1 items-center gap-1 sm:max-w-xs">
         <UInput
           v-model="searchQuery"
           placeholder="搜索日志..."
-          size="xs"
+          size="sm"
           icon="i-lucide-search"
-          class="w-48"
+          class="w-full sm:w-48"
+          :ui="{ base: 'border-[color:var(--term-border)] bg-[var(--term-chrome)] text-[color:var(--term-fg)] placeholder:text-[color:var(--term-muted)]' }"
         />
-        <span v-if="searchQuery" class="text-[10px] text-muted whitespace-nowrap">
+        <span v-if="searchQuery" class="terminal-muted whitespace-nowrap font-mono text-[11px]">
           {{ matchedLineIndices.length ? `${searchIndex + 1}/${matchedLineIndices.length}` : '无匹配' }}
         </span>
         <button
           v-if="matchedLineIndices.length > 0"
           type="button"
-          class="p-1 hover:text-white transition-colors"
+          class="terminal-action shrink-0"
           title="上一个"
           @click="prevMatch"
         >
-          <UIcon name="i-lucide-chevron-up" class="size-3.5" />
+          <UIcon name="i-lucide-chevron-up" class="size-4" />
         </button>
         <button
           v-if="matchedLineIndices.length > 0"
           type="button"
-          class="p-1 hover:text-white transition-colors"
+          class="terminal-action shrink-0"
           title="下一个"
           @click="nextMatch"
         >
-          <UIcon name="i-lucide-chevron-down" class="size-3.5" />
+          <UIcon name="i-lucide-chevron-down" class="size-4" />
         </button>
       </div>
 
       <!-- 右侧控制按钮组 -->
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-1">
         <!-- 自动换行切换 -->
         <button
           type="button"
-          class="px-2 py-1 rounded hover:bg-white/10 transition-colors"
-          :class="{ 'text-primary font-medium': wrapLines }"
+          class="terminal-action"
+          :aria-pressed="wrapLines"
           title="自动折行"
           @click="wrapLines = !wrapLines"
         >
-          换行
+          <UIcon name="i-lucide-wrap-text" class="size-4" />
+          <span class="hidden sm:inline">换行</span>
         </button>
 
         <!-- 字号切换 -->
         <button
           type="button"
-          class="px-2 py-1 rounded hover:bg-white/10 transition-colors"
+          class="terminal-action"
           title="切换字号"
           @click="fontSize = fontSize === 'xs' ? 'sm' : fontSize === 'sm' ? 'base' : 'xs'"
         >
-          字号: {{ fontSize }}
+          <UIcon name="i-lucide-case-sensitive" class="size-4" />
+          <span class="hidden sm:inline">字号: {{ fontSize }}</span>
         </button>
 
         <!-- 复制全部 -->
         <button
           type="button"
-          class="flex items-center gap-1 px-2 py-1 rounded hover:bg-white/10 transition-colors"
+          class="terminal-action"
           :title="copied ? '已复制' : '复制全部日志'"
           @click="copyAll"
         >
-          <UIcon :name="copied ? 'i-lucide-check' : 'i-lucide-copy'" class="size-3.5" :class="{ 'text-success': copied }" />
-          <span>{{ copied ? '已复制' : '复制' }}</span>
+          <UIcon :name="copied ? 'i-lucide-check' : 'i-lucide-copy'" class="size-4" :class="{ 'text-success': copied }" />
+          <span class="hidden sm:inline">{{ copied ? '已复制' : '复制' }}</span>
         </button>
 
         <!-- 下载日志 -->
         <button
           type="button"
-          class="flex items-center gap-1 px-2 py-1 rounded hover:bg-white/10 transition-colors"
+          class="terminal-action"
           title="下载日志文件"
           @click="downloadLog"
         >
-          <UIcon name="i-lucide-download" class="size-3.5" />
-          <span>下载</span>
+          <UIcon name="i-lucide-download" class="size-4" />
+          <span class="hidden sm:inline">下载</span>
         </button>
       </div>
     </div>
@@ -232,8 +235,8 @@ function downloadLog() {
       ]"
       @scroll="onScroll"
     >
-      <div v-if="parsedLines.length === 0" class="py-12 text-center text-muted">
-        <UIcon v-if="running" name="i-lucide-loader-2" class="size-5 animate-spin mx-auto mb-2 text-primary" />
+      <div v-if="parsedLines.length === 0" class="terminal-muted py-12 text-center">
+        <UIcon v-if="running" name="i-lucide-loader-2" class="mx-auto mb-2 size-5 animate-spin text-primary" />
         <p>{{ running ? '任务已启动，正在等待首行日志输出…' : '暂无日志输出' }}</p>
       </div>
 
@@ -241,20 +244,20 @@ function downloadLog() {
         v-for="(line, idx) in parsedLines"
         :key="idx"
         :data-line="idx"
-        class="leading-relaxed hover:bg-white/5 px-1 rounded transition-colors"
+        class="terminal-line rounded px-1 leading-relaxed"
         :class="{ 'bg-primary/20': matchedLineIndices.includes(idx) }"
       >
         <!-- 阶段分隔条 -->
-        <div v-if="line.isStage" class="my-2 flex items-center gap-3 py-1 text-primary/90 font-sans border-y border-primary/20 bg-primary/5 px-2 rounded">
-          <UIcon name="i-lucide-layers" class="size-4 shrink-0 text-primary" />
-          <span class="font-semibold text-xs tracking-wider uppercase">阶段：{{ stageInfo(line.stageName).label }}</span>
-          <span class="text-[10px] text-muted">({{ line.stageName }})</span>
-          <div class="flex-1 border-t border-primary/20 border-dashed" />
+        <div v-if="line.isStage" class="terminal-chrome terminal-border my-2 flex items-center gap-2 rounded-md border-y px-2 py-1.5 font-sans">
+          <UIcon name="i-lucide-layers" class="size-4 shrink-0" />
+          <span class="text-[11px] font-semibold uppercase tracking-wider">阶段：{{ stageInfo(line.stageName).label }}</span>
+          <span class="terminal-muted font-mono text-[11px]">({{ line.stageName }})</span>
+          <div class="terminal-border flex-1 border-t border-dashed" />
         </div>
 
         <!-- 普通日志行渲染（无 v-html，防 XSS） -->
         <span v-else>
-          <span class="inline-block w-9 select-none text-[10px] text-white/30 text-right pr-2 font-mono">{{ idx + 1 }}</span>
+          <span class="terminal-gutter inline-block w-9 select-none pr-2 text-right font-mono text-[11px]">{{ idx + 1 }}</span>
           <template v-for="(span, sIdx) in line.spans" :key="sIdx">
             <span
               :class="[
@@ -268,19 +271,77 @@ function downloadLog() {
       </div>
     </div>
 
-    <!-- 悬浮的“回到底部/恢复跟随”浮标 -->
+    <!-- 悬浮的「回到底部 / 恢复跟随」浮标 -->
     <div
       v-if="!isNearBottom && parsedLines.length > 0"
-      class="absolute bottom-4 right-6 z-10"
+      class="absolute bottom-4 right-4 z-10"
     >
       <button
         type="button"
-        class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-primary text-white text-xs shadow-lg hover:bg-primary/90 transition-all animate-bounce cursor-pointer"
+        class="flex min-h-10 items-center gap-1.5 rounded-full bg-primary px-3 text-xs text-white shadow-lg transition-colors hover:bg-primary/90 cursor-pointer"
         @click="scrollToBottom"
       >
         <UIcon name="i-lucide-arrow-down" class="size-3.5" />
-        <span>回到底部 (恢复跟随)</span>
+        <span>回到底部</span>
       </button>
     </div>
   </div>
 </template>
+
+<style scoped>
+/* 终端配色集中定义：深色终端保持独立，不随站点明暗主题漂移 */
+.terminal {
+  --term-bg: #0d1117;
+  --term-fg: #c9d1d9;
+  --term-muted: #8b949e;
+  --term-chrome: #161b22;
+  --term-border: #30363d;
+  --term-gutter: #6e7681;
+  --term-hover: #21262d;
+
+  background-color: var(--term-bg);
+  color: var(--term-fg);
+  border-color: var(--term-border);
+}
+
+.terminal-chrome {
+  background-color: var(--term-chrome);
+  border-color: var(--term-border);
+}
+
+.terminal-border {
+  border-color: var(--term-border);
+}
+
+.terminal-muted {
+  color: var(--term-muted);
+}
+
+.terminal-gutter {
+  color: var(--term-gutter);
+}
+
+.terminal-line:hover {
+  background-color: var(--term-hover);
+}
+
+.terminal-action {
+  display: inline-flex;
+  min-width: 2.5rem;
+  min-height: 2.5rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  padding: 0 0.5rem;
+  border-radius: 0.375rem;
+  cursor: pointer;
+}
+
+.terminal-action:hover {
+  background-color: var(--term-hover);
+}
+
+.terminal-action[aria-pressed="true"] {
+  color: #ffffff;
+}
+</style>

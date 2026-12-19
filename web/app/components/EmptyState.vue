@@ -12,11 +12,11 @@ withDefaults(defineProps<{
 
 <template>
   <div class="flex flex-col items-center justify-center p-8 text-center text-muted">
-    <div class="p-3 bg-muted/10 rounded-full mb-3">
-      <UIcon :name="icon" class="size-8 text-muted" />
+    <div class="mb-3 rounded-lg bg-muted p-3">
+      <UIcon :name="icon" class="size-6 text-muted" />
     </div>
-    <h3 class="text-sm font-semibold text-default">{{ title }}</h3>
-    <p class="mt-1 text-xs text-muted max-w-sm">{{ description }}</p>
+    <h3 class="text-sm font-semibold text-highlighted">{{ title }}</h3>
+    <p class="mt-1 max-w-sm text-xs text-muted">{{ description }}</p>
     <div v-if="$slots.action" class="mt-4">
       <slot name="action" />
     </div>

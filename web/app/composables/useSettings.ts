@@ -1,3 +1,6 @@
+import type { OverlayPayload } from '~/utils/settings'
+import { cloneTree, diffPaths, extractFieldErrors, isEmptyValue, omitPath } from '~/utils/settings'
+
 export interface SettingsData {
   server: {
     listen: string
@@ -49,6 +52,20 @@ export function useSettings() {
   const savingJobTimeout = ref(false)
   const probing = ref(false)
   const error = ref<string | null>(null)
+
+  // 结构化配置覆盖：values/effective 都是扁平的「点路径 → 值」映射。
+  const overlay = ref<OverlayPayload | null>(null)
+  const overlayDraft = ref<Record<string, unknown>>({})
+  const overlayLoading = ref(false)
+  const savingOverlay = ref(false)
+  const deletingOverlay = ref(false)
+  const overlayError = ref<string | null>(null)
+  const overlayUnavailable = ref(false)
+  const overlayFieldErrors = ref<Record<string, string>>({})
+  const overlayGeneralError = ref<string | null>(null)
+  const overlaySavedMessage = ref('')
+
+  const dirtyPaths = computed(() => overlay.value ? diffPaths(overlay.value.values ?? {}, overlayDraft.value) : [])
 
   async function fetchSettings() {
     loading.value = true
@@ -125,6 +142,105 @@ export function useSettings() {
     }
   }
 
+  function applyOverlay(payload: OverlayPayload) {
+    overlay.value = payload
+    overlayDraft.value = cloneTree(payload.values ?? {})
+    overlayFieldErrors.value = {}
+    overlayGeneralError.value = null
+  }
+
+  async function fetchOverlay() {
+    overlayLoading.value = true
+    overlayError.value = null
+    try {
+      const res = await api<OverlayPayload>('/settings/overlay')
+      overlayUnavailable.value = false
+      applyOverlay(res)
+    } catch (e) {
+      if (getHttpStatus(e) === 404) {
+        // 旧后端没有结构化接口时退回专家模式
+        overlay.value = null
+        overlayUnavailable.value = true
+      } else {
+        overlayError.value = getApiErrorMessage(e, '无法加载结构化配置')
+      }
+    } finally {
+      overlayLoading.value = false
+    }
+  }
+
+  async function saveOverlay(): Promise<boolean> {
+    if (!overlay.value) return false
+    savingOverlay.value = true
+    overlayFieldErrors.value = {}
+    overlayGeneralError.value = null
+    overlaySavedMessage.value = ''
+    try {
+      const res = await api<OverlayPayload>('/settings/overlay', {
+        method: 'PUT',
+        body: { values: cloneTree(overlayDraft.value) }
+      })
+      applyOverlay(res)
+      overlaySavedMessage.value = '已保存，重启后生效'
+      return true
+    } catch (e) {
+      const parsed = extractFieldErrors(e)
+      const fields = { ...parsed.fields }
+      let general = parsed.general
+      // 后端 422 只返回 detail 文本时，尽量把提到字段路径的错误落到对应字段下。
+      if (general && overlay.value) {
+        outer: for (const section of overlay.value.schema.sections) {
+          for (const field of section.fields) {
+            if (general.includes(field.path)) {
+              fields[field.path] = general
+              general = null
+              break outer
+            }
+          }
+        }
+      }
+      overlayFieldErrors.value = fields
+      overlayGeneralError.value = general ?? (Object.keys(fields).length ? null : getApiErrorMessage(e, '保存失败'))
+      return false
+    } finally {
+      savingOverlay.value = false
+    }
+  }
+
+  async function deleteOverlay(): Promise<boolean> {
+    deletingOverlay.value = true
+    overlayGeneralError.value = null
+    overlaySavedMessage.value = ''
+    try {
+      await api('/settings/overlay', { method: 'DELETE' })
+      if (overlay.value) applyOverlay({ ...overlay.value, configured: false, values: {}, secrets_set: [] })
+      else overlayDraft.value = {}
+      overlaySavedMessage.value = '已删除全部覆盖，重启后生效'
+      return true
+    } catch (e) {
+      overlayGeneralError.value = getApiErrorMessage(e, '删除失败')
+      return false
+    } finally {
+      deletingOverlay.value = false
+    }
+  }
+
+  // 空值（空字符串、空数组）视为未覆盖：直接从稀疏覆盖里删除。
+  function setDraftValue(path: string, value: unknown) {
+    if (isEmptyValue(value)) overlayDraft.value = omitPath(overlayDraft.value, path)
+    else overlayDraft.value = { ...overlayDraft.value, [path]: cloneTree(value) }
+    overlaySavedMessage.value = ''
+  }
+
+  function resetDraftValue(path: string) {
+    overlayDraft.value = omitPath(overlayDraft.value, path)
+    overlaySavedMessage.value = ''
+  }
+
+  function discardDraft() {
+    overlayDraft.value = cloneTree(overlay.value?.values ?? {})
+  }
+
   async function fetchConfigOverlay() {
     try {
       const res = await api<{ config: string, configured: boolean }>('/settings/config')
@@ -181,8 +297,25 @@ export function useSettings() {
     savingJobTimeout,
     probing,
     error,
+    overlay,
+    overlayDraft,
+    overlayLoading,
+    savingOverlay,
+    deletingOverlay,
+    overlayError,
+    overlayUnavailable,
+    overlayFieldErrors,
+    overlayGeneralError,
+    overlaySavedMessage,
+    dirtyPaths,
     fetchSettings,
     fetchJobTimeout,
+    fetchOverlay,
+    saveOverlay,
+    deleteOverlay,
+    setDraftValue,
+    resetDraftValue,
+    discardDraft,
     fetchConfigOverlay,
     saveConfigOverlay,
     saveJobTimeout,

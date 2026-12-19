@@ -3,22 +3,23 @@
 
 @layer theme {
   :root {
-    --ui-radius: 0.5rem;
+    /* Nuxt UI 的圆角基准：rounded-md=6px、rounded-lg=8px、rounded-xl=12px */
+    --ui-radius: 0.25rem;
   }
 
-  /* 参考 ImmortalWrt / OpenWrt 固件选择器的深灰工业级质感与高对比度 */
+  /* 参考 ImmortalWrt / OpenWrt 固件选择器的深灰工业级质感；浅深两套统一使用 zinc 中性色 */
   .dark {
     /* 背景色阶：深灰基底，彻底告别沉闷死黑与发蓝 */
     --ui-bg: #18181b;
-    --ui-bg-muted: #1e1e23;
-    --ui-bg-elevated: #242429;
-    --ui-bg-accented: #2d2e36;
+    --ui-bg-muted: #1e1e21;
+    --ui-bg-elevated: #242427;
+    --ui-bg-accented: #2d2d31;
     --ui-bg-inverted: #f4f4f5;
 
-    /* 边框色阶：大幅增强线框对比度，卡片边界鲜明立体 */
-    --ui-border: #3f3f46;
-    --ui-border-muted: #2e2f36;
-    --ui-border-accented: #52525b;
+    /* 边框色阶：低对比细描边，用层次而不是重线框区分区域 */
+    --ui-border: #303036;
+    --ui-border-muted: #26262b;
+    --ui-border-accented: #3f3f46;
     --ui-border-inverted: #ffffff;
 
     /* 文字色阶：提升对比度，明朗通透 */
@@ -30,22 +31,22 @@
   }
 
   .light {
-    --ui-bg: #f8fafc;
-    --ui-bg-muted: #f1f5f9;
+    --ui-bg: #fafafa;
+    --ui-bg-muted: #f4f4f5;
     --ui-bg-elevated: #ffffff;
-    --ui-bg-accented: #e2e8f0;
-    --ui-bg-inverted: #0f172a;
+    --ui-bg-accented: #e4e4e7;
+    --ui-bg-inverted: #18181b;
 
-    --ui-border: #cbd5e1;
-    --ui-border-muted: #e2e8f0;
-    --ui-border-accented: #94a3b8;
-    --ui-border-inverted: #0f172a;
+    --ui-border: #e4e4e7;
+    --ui-border-muted: #f0f0f1;
+    --ui-border-accented: #d4d4d8;
+    --ui-border-inverted: #18181b;
 
-    --ui-text: #334155;
-    --ui-text-toned: #1e293b;
-    --ui-text-muted: #64748b;
-    --ui-text-dimmed: #94a3b8;
-    --ui-text-highlighted: #0f172a;
+    --ui-text: #3f3f46;
+    --ui-text-toned: #27272a;
+    --ui-text-muted: #71717a;
+    --ui-text-dimmed: #a1a1aa;
+    --ui-text-highlighted: #18181b;
   }
 }
 

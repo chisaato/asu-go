@@ -77,14 +77,14 @@ async function login() {
 
 <template>
   <main class="w-full max-w-sm">
-    <UCard class="w-full shadow-lg">
+    <UCard class="w-full">
       <template #header>
         <div class="flex items-center gap-3">
-          <div class="flex size-9 items-center justify-center rounded-lg bg-primary text-white font-bold text-base shadow">
+          <div class="flex size-9 items-center justify-center rounded-lg bg-primary text-base font-semibold text-white">
             A
           </div>
           <div>
-            <h1 class="text-lg font-semibold">ASU-Go 管理后台</h1>
+            <h1 class="text-lg font-semibold text-highlighted">ASU-Go 管理后台</h1>
             <p class="text-xs text-muted">OpenWrt 固件调度与任务管理</p>
           </div>
         </div>
@@ -96,7 +96,7 @@ async function login() {
             name="username"
             autocomplete="username"
             required
-            class="w-full"
+            class="h-10 w-full"
             :disabled="busy"
             placeholder="请输入管理员账号"
           />
@@ -108,29 +108,30 @@ async function login() {
             type="password"
             autocomplete="current-password"
             required
-            class="w-full"
+            class="h-10 w-full"
             :disabled="busy"
             placeholder="请输入密码"
           />
         </UFormField>
         <UAlert v-if="error" color="error" :title="error" role="alert" />
-        <UButton type="submit" block :loading="busy">
+        <UButton type="submit" block class="min-h-10" :loading="busy">
           登录控制台
         </UButton>
       </form>
 
-      <div v-if="oidcEnabled" class="mt-4 pt-2">
+      <div v-if="oidcEnabled" class="mt-4">
         <div class="relative my-4 flex items-center justify-center">
-          <div class="border-border absolute inset-0 flex items-center">
-            <div class="w-full border-t border-muted/30" />
+          <div class="absolute inset-0 flex items-center">
+            <div class="w-full border-t border-default" />
           </div>
-          <span class="bg-background relative px-2 text-xs text-muted">或外部身份</span>
+          <span class="relative bg-elevated px-2 text-xs text-muted">或外部身份</span>
         </div>
         <UButton
           block
           color="neutral"
           variant="outline"
           icon="i-lucide-shield-check"
+          class="min-h-10"
           @click="loginWithOIDC"
         >
           {{ oidcButtonText }}

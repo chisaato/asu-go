@@ -98,6 +98,11 @@
   - 超出超时的构建被终止并标记 `timeout`；每次构建的“作业开始”日志会带上 `job_timeout` 字段，便于核对实际生效值。
 - **单次覆盖**：任务列表的“重试”与“诊断重放”对话框可填写 `job_timeout`（Go duration，留空用全局值），一并支持 `verbose`、`keep_container`、`image_tag`、`pull_policy`、`skip_limits`。该值随重放任务存入 `jobs.options`，优先级高于全局设置；公开构建 API 不提供此参数（与原版 ASU 协议保持一致）。
 - **配置覆盖（重启生效）**：`GET/PUT /admin/api/settings/config` 读写存在 `kv.config.overlay` 的部分配置（YAML/JSON 片段），启动时叠加到磁盘配置并重新校验。只允许白名单字段（server.default_distro/cors、admin TTL/OIDC、queue、build、cleaner、runtime 的时长与策略、runner、metadata、diagnostics）；`log.*`、`data_dir`、`server.listen`、各类 driver/socket、`admin.users/secret/token` 不可覆盖——它们在 logger/DB 打开后才生效，覆盖会造成状态分裂或压过 flag/环境变量优先级。
+- **结构化配置覆盖**：设置页使用结构化接口而非 YAML 文本框，旧的文本端点保留兼容。
+  - `GET /admin/api/settings/overlay` 返回 `{"configured":true,"values":{...},"effective":{...},"secrets_set":["admin.oidc.client_secret"],"schema":{"sections":[...]}}`。`values` 只含已保存的稀疏覆盖；`effective` 是当前进程的生效值（含默认值，新保存的覆盖需重启后才反映）；`schema` 描述分组、字段类型、可选值、单位、范围以及由其他卡片管理的字段。Secret 字段不回显：`values` 中省略，`secrets_set` 只列出是否已设置，`effective` 中置空。
+  - `PUT /admin/api/settings/overlay` 请求体 `{"values":{"queue.max_concurrent_builds":4,...}}`，整体替换覆盖内容：未出现的字段即被移除，`null` 视为未设置；Secret 字段缺失或为空字符串时保留旧值。未知路径、`queue.job_timeout`（由「构建超时」卡片管理）、类型或取值非法均返回 422。
+  - `DELETE /admin/api/settings/overlay` 删除覆盖，返回 `{"configured":false}`。
+  - 旧覆盖中若含 `queue.job_timeout`，仍会在 `values` 中显示，但下次通过结构化接口保存时会被移除，应改用 `/settings/job-timeout`。
 - **数据库缺失即拒绝启动**：`asu serve` 要求数据库文件已存在，缺失时直接失败并提示先执行 `asu db migrate`，不会以空库重新开放 OOBE。
 
 ---
