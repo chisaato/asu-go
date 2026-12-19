@@ -1,5 +1,5 @@
 import type { OverlayPayload } from '~/utils/settings'
-import { cloneTree, diffPaths, extractFieldErrors, isEmptyValue, omitPath } from '~/utils/settings'
+import { cloneTree, diffPaths, extractFieldErrors, isEmptyValue, managedPaths, omitManagedValues, omitPath } from '~/utils/settings'
 
 export interface SettingsData {
   server: {
@@ -65,7 +65,13 @@ export function useSettings() {
   const overlayGeneralError = ref<string | null>(null)
   const overlaySavedMessage = ref('')
 
-  const dirtyPaths = computed(() => overlay.value ? diffPaths(overlay.value.values ?? {}, overlayDraft.value) : [])
+  // 受管字段（managed_by 非空，如 queue.job_timeout）不计入 dirty：
+  // 它们不进入 draft，旧覆盖残留值也不能算作用户改动。
+  const dirtyPaths = computed(() => {
+    if (!overlay.value) return []
+    const managed = managedPaths(overlay.value.schema)
+    return diffPaths(overlay.value.values ?? {}, overlayDraft.value).filter(path => !managed.has(path))
+  })
 
   async function fetchSettings() {
     loading.value = true
@@ -144,7 +150,8 @@ export function useSettings() {
 
   function applyOverlay(payload: OverlayPayload) {
     overlay.value = payload
-    overlayDraft.value = cloneTree(payload.values ?? {})
+    // 受管字段由独立卡片管理：不进入 draft，旧覆盖残留值也不回传（后端会对受管路径返回 422）。
+    overlayDraft.value = omitManagedValues(cloneTree(payload.values ?? {}), managedPaths(payload.schema))
     overlayFieldErrors.value = {}
     overlayGeneralError.value = null
   }
@@ -170,7 +177,8 @@ export function useSettings() {
   }
 
   async function saveOverlay(): Promise<boolean> {
-    if (!overlay.value) return false
+    const current = overlay.value
+    if (!current) return false
     savingOverlay.value = true
     overlayFieldErrors.value = {}
     overlayGeneralError.value = null
@@ -178,7 +186,8 @@ export function useSettings() {
     try {
       const res = await api<OverlayPayload>('/settings/overlay', {
         method: 'PUT',
-        body: { values: cloneTree(overlayDraft.value) }
+        // 双保险：draft 入口已剔除受管路径，发送前再按 schema 兜底剔除一次。
+        body: { values: omitManagedValues(cloneTree(overlayDraft.value), managedPaths(current.schema)) }
       })
       applyOverlay(res)
       overlaySavedMessage.value = '已保存，重启后生效'
@@ -227,6 +236,8 @@ export function useSettings() {
 
   // 空值（空字符串、空数组）视为未覆盖：直接从稀疏覆盖里删除。
   function setDraftValue(path: string, value: unknown) {
+    // 受管字段由对应卡片管理，不允许经 draft 编辑或回传。
+    if (overlay.value && managedPaths(overlay.value.schema).has(path)) return
     if (isEmptyValue(value)) overlayDraft.value = omitPath(overlayDraft.value, path)
     else overlayDraft.value = { ...overlayDraft.value, [path]: cloneTree(value) }
     overlaySavedMessage.value = ''
@@ -238,7 +249,9 @@ export function useSettings() {
   }
 
   function discardDraft() {
-    overlayDraft.value = cloneTree(overlay.value?.values ?? {})
+    // 放弃改动回到服务器状态时同样剔除受管字段，保持「受管值不进 draft」的不变式。
+    const managed = overlay.value ? managedPaths(overlay.value.schema) : new Set<string>()
+    overlayDraft.value = omitManagedValues(cloneTree(overlay.value?.values ?? {}), managed)
   }
 
   async function fetchConfigOverlay() {

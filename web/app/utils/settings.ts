@@ -40,12 +40,16 @@ export interface OverlaySection {
   fields: OverlayField[]
 }
 
+export interface OverlaySchema {
+  sections: OverlaySection[]
+}
+
 export interface OverlayPayload {
   configured: boolean
   values: Record<string, unknown>
   effective: Record<string, unknown>
   secrets_set: string[]
-  schema: { sections: OverlaySection[] }
+  schema: OverlaySchema
 }
 
 export interface MirrorEntry {
@@ -180,6 +184,27 @@ export function diffPaths(base: Record<string, unknown>, draft: Record<string, u
     if (inBase !== inDraft || !sameValue(base[key], draft[key])) changed.push(key)
   }
   return changed.sort()
+}
+
+// managedPaths 收集 schema 中由其他卡片管理的字段路径（managed_by 非空）。
+export function managedPaths(schema: OverlaySchema): Set<string> {
+  const paths = new Set<string>()
+  for (const section of schema.sections) {
+    for (const field of section.fields) {
+      if (field.managed_by) paths.add(field.path)
+    }
+  }
+  return paths
+}
+
+// omitManagedValues 从稀疏覆盖里剔除受管字段路径：
+// 旧覆盖可能残留受管值（如 queue.job_timeout），整体回传会被后端 422 拒绝。
+export function omitManagedValues(values: Record<string, unknown>, managed: Set<string>): Record<string, unknown> {
+  const next: Record<string, unknown> = {}
+  for (const [path, value] of Object.entries(values)) {
+    if (!managed.has(path)) next[path] = value
+  }
+  return next
 }
 
 export function isEmptyValue(value: unknown): boolean {

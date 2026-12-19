@@ -66,7 +66,7 @@ func TestJobCarriesDefaultKernelSize(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := database.DB.ExecContext(ctx,
+	if _, err := database.ExecContext(ctx,
 		`INSERT INTO jobs(request_hash,source_id,version,target,profile,status,enqueued_at,request) VALUES(?,?,?,?,?,?,?,?)`,
 		"hash", created.ID, "24.10.0", "x86/64", "generic", "queued", time.Now().UTC(), string(raw)); err != nil {
 		t.Fatal(err)
