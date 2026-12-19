@@ -83,12 +83,10 @@ function stateBadge(token: ApiToken) {
 </script>
 
 <template>
-  <section class="rounded-xl border border-default bg-elevated/50">
-    <header class="flex flex-wrap items-start justify-between gap-3 border-b border-default p-4 sm:p-5">
+  <section class="rounded-xl border border-default bg-elevated">
+    <header class="flex flex-wrap items-start justify-between gap-3 border-b border-muted p-4 sm:p-5">
       <div class="flex min-w-0 items-start gap-3">
-        <div class="rounded-md bg-muted p-2 text-muted">
-          <UIcon name="i-lucide-key-round" class="size-4" />
-        </div>
+        <UIcon name="i-lucide-key-round" class="mt-0.5 size-4 shrink-0 text-muted" />
         <div class="min-w-0">
           <h2 class="text-sm font-semibold text-highlighted">API Token</h2>
           <p class="mt-1 text-xs text-muted">
@@ -108,7 +106,7 @@ function stateBadge(token: ApiToken) {
 
     <div v-else-if="error" class="flex flex-col items-start gap-3 px-4 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
       <p class="text-xs text-error">{{ error }}</p>
-      <UButton color="neutral" variant="outline" size="sm" icon="i-lucide-refresh-cw" class="min-h-11 sm:min-h-9" @click="fetchTokens">
+      <UButton color="neutral" variant="soft" size="sm" icon="i-lucide-refresh-cw" class="min-h-11 sm:min-h-9" @click="fetchTokens">
         重试
       </UButton>
     </div>
@@ -120,16 +118,16 @@ function stateBadge(token: ApiToken) {
       icon="i-lucide-key-round"
     />
 
-    <ul v-else class="divide-y divide-default">
+    <ul v-else class="divide-y divide-muted">
       <li
         v-for="token in tokens"
         :key="token.id"
         class="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:p-5"
       >
-        <div class="min-w-0 space-y-1.5">
+        <div class="min-w-0 space-y-2">
           <div class="flex flex-wrap items-center gap-2">
             <p class="truncate text-sm font-medium text-highlighted">{{ token.name }}</p>
-            <UBadge :color="stateBadge(token).color" variant="subtle" size="sm" class="rounded-md">
+            <UBadge :color="stateBadge(token).color" variant="soft" size="sm" class="rounded-md">
               {{ stateBadge(token).label }}
             </UBadge>
           </div>
@@ -204,10 +202,7 @@ function stateBadge(token: ApiToken) {
     <UModal v-model:open="revealOpen" title="Token 已创建" description="请立即复制保存，关闭后将无法再次查看明文。">
       <template #body>
         <div class="space-y-3">
-          <div class="flex items-start gap-3 rounded-lg border border-warning/30 bg-warning/10 p-3">
-            <UIcon name="i-lucide-triangle-alert" class="mt-0.5 size-4 shrink-0 text-warning" />
-            <p class="text-xs text-muted">这是唯一一次显示明文的机会，请保存到密码管理器或 CI Secret 中。</p>
-          </div>
+          <p class="text-xs text-muted">这是唯一一次显示明文的机会，请保存到密码管理器或 CI Secret 中。</p>
           <div class="flex flex-col gap-2 sm:flex-row">
             <UInput
               :model-value="created?.token ?? ''"
@@ -218,7 +213,7 @@ function stateBadge(token: ApiToken) {
             <UButton
               :icon="copied ? 'i-lucide-check' : 'i-lucide-copy'"
               color="neutral"
-              variant="outline"
+              variant="soft"
               class="min-h-11 shrink-0"
               @click="copyToken"
             >

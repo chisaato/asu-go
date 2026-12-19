@@ -16,8 +16,8 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <div class="sticky bottom-0 z-30 border-t border-default bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
-    <div class="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+  <div class="sticky bottom-0 z-30 -mx-4 -mb-4 border-t border-default bg-default pb-[env(safe-area-inset-bottom)] sm:-mx-6 sm:-mb-6 lg:-mx-8 lg:-mb-8">
+    <div class="flex max-w-6xl flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
       <p class="text-sm text-default">
         <span class="font-semibold text-highlighted">{{ count }}</span> 项未保存
         <span class="ml-2 hidden text-xs text-muted sm:inline">{{ hint }}</span>

@@ -40,8 +40,8 @@ function handleCancel() {
 
 <template>
   <UModal v-model:open="isOpen" :title="props.title" :description="props.description">
-    <template #body>
-      <div v-if="props.items && props.items.length > 0" class="max-h-48 overflow-y-auto rounded-md bg-muted/40 p-3">
+    <template v-if="props.items && props.items.length > 0" #body>
+      <div class="max-h-48 overflow-y-auto rounded-lg bg-muted p-3">
         <p class="mb-2 text-xs font-medium text-muted">将影响以下项目：</p>
         <ul class="space-y-1 font-mono text-xs text-default">
           <li v-for="(item, index) in props.items" :key="index" class="truncate">

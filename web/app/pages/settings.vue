@@ -165,7 +165,7 @@ onBeforeUnmount(() => {
 
     <!-- 唯一入口：分区下拉；滚动时向上收起 -->
     <div
-      class="sticky top-0 z-20 border-b border-default bg-background/95 py-3 backdrop-blur transition-transform duration-200 ease-out"
+      class="sticky top-0 z-20 bg-default py-2 transition-transform duration-200 ease-out"
       :class="stickyHidden ? '-translate-y-full' : 'translate-y-0'"
       :inert="stickyHidden || undefined"
     >
@@ -182,12 +182,12 @@ onBeforeUnmount(() => {
     </div>
 
     <div v-if="activeSection || savedMessage" class="flex flex-wrap items-center gap-x-3 gap-y-2">
-      <UBadge v-if="activeSection" color="success" variant="subtle" size="sm" class="rounded-md">
+      <UBadge v-if="activeSection" color="success" variant="soft" size="sm" class="rounded-md">
         动态配置
       </UBadge>
       <p v-if="activeSection" class="text-xs text-muted">保存到数据库，按字段徽章标注的阶段生效。</p>
       <span v-if="activeSection && state" class="font-mono text-[11px] text-dimmed">rev {{ state.revision }}</span>
-      <UBadge v-if="activeSection && invalidCount" color="error" variant="subtle" size="sm" class="rounded-md">
+      <UBadge v-if="activeSection && invalidCount" color="error" variant="soft" size="sm" class="rounded-md">
         {{ invalidCount }} 项存储值无效
       </UBadge>
       <p v-if="savedMessage" class="inline-flex items-center gap-1 text-xs font-medium text-success">

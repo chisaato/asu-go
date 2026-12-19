@@ -64,18 +64,16 @@ function defaultValue(key: string) {
 </script>
 
 <template>
-  <section class="rounded-xl border border-default bg-elevated/50">
-    <header class="flex items-start gap-3 border-b border-default p-4 sm:p-5">
-      <div class="rounded-md bg-muted p-2 text-muted">
-        <UIcon :name="registrySectionIcon(section.id)" class="size-4" />
-      </div>
+  <section class="rounded-xl border border-default bg-elevated">
+    <header class="flex items-start gap-3 border-b border-muted p-4 sm:p-5">
+      <UIcon :name="registrySectionIcon(section.id)" class="mt-0.5 size-4 shrink-0 text-muted" />
       <div class="min-w-0 flex-1">
         <div class="flex flex-wrap items-center gap-2">
           <h2 class="text-sm font-semibold text-highlighted">{{ section.title }}</h2>
-          <UBadge v-if="overrideCount" color="neutral" variant="subtle" size="sm" class="rounded-md">
+          <UBadge v-if="overrideCount" color="neutral" variant="soft" size="sm" class="rounded-md bg-muted">
             {{ overrideCount }} 项已覆盖
           </UBadge>
-          <UBadge v-if="dirtyCount" color="warning" variant="subtle" size="sm" class="rounded-md">
+          <UBadge v-if="dirtyCount" color="warning" variant="soft" size="sm" class="rounded-md">
             {{ dirtyCount }} 项未保存
           </UBadge>
         </div>
@@ -83,9 +81,9 @@ function defaultValue(key: string) {
       </div>
     </header>
 
-    <div class="divide-y divide-default">
+    <div class="divide-y divide-muted">
       <template v-for="(group, index) in groups" :key="group.title ?? index">
-        <div v-if="group.title" class="bg-muted/40 px-4 py-2 sm:px-5">
+        <div v-if="group.title" class="bg-muted px-4 py-2 sm:px-5">
           <h3 class="text-xs font-semibold text-muted">{{ group.title }}</h3>
         </div>
         <SettingsRegistryField

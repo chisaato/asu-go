@@ -29,12 +29,10 @@ const environmentRows = computed(() => {
 <template>
   <div class="space-y-6">
     <!-- 容器执行引擎 -->
-    <section v-if="settings" class="rounded-xl border border-default bg-elevated/50">
-      <header class="flex flex-wrap items-center justify-between gap-3 border-b border-default p-4 sm:p-5">
+    <section v-if="settings" class="rounded-xl border border-default bg-elevated">
+      <header class="flex flex-wrap items-center justify-between gap-3 border-b border-muted p-4 sm:p-5">
         <div class="flex items-center gap-3">
-          <div class="rounded-md bg-muted p-2 text-muted">
-            <UIcon name="i-lucide-container" class="size-4" />
-          </div>
+          <UIcon name="i-lucide-container" class="size-4 shrink-0 text-muted" />
           <div>
             <h2 class="text-sm font-semibold text-highlighted">容器执行引擎</h2>
             <p class="mt-1 flex items-center gap-2 text-xs text-muted">
@@ -45,7 +43,7 @@ const environmentRows = computed(() => {
         </div>
         <UButton
           color="neutral"
-          variant="outline"
+          variant="soft"
           size="sm"
           icon="i-lucide-activity"
           :loading="probing"
@@ -74,7 +72,7 @@ const environmentRows = computed(() => {
             <dd class="mt-1 font-mono text-sm font-medium text-highlighted">{{ settings.engine?.containers ?? 0 }} 个</dd>
           </div>
         </dl>
-        <dl class="mt-4 space-y-2 border-t border-default pt-4 text-xs">
+        <dl class="mt-4 space-y-2 border-t border-muted pt-4 text-xs">
           <div class="flex flex-col gap-1 sm:flex-row sm:gap-2">
             <dt class="shrink-0 text-muted">Socket 路径</dt>
             <dd class="break-all font-mono text-default">{{ settings.engine?.socket || settings.runner.engine_socket }}</dd>
@@ -88,17 +86,15 @@ const environmentRows = computed(() => {
     </section>
 
     <!-- 运行环境摘要 -->
-    <section v-if="settings" class="rounded-xl border border-default bg-elevated/50">
-      <header class="flex items-center gap-3 border-b border-default p-4 sm:p-5">
-        <div class="rounded-md bg-muted p-2 text-muted">
-          <UIcon name="i-lucide-sliders-horizontal" class="size-4" />
-        </div>
+    <section v-if="settings" class="rounded-xl border border-default bg-elevated">
+      <header class="flex items-center gap-3 border-b border-muted p-4 sm:p-5">
+        <UIcon name="i-lucide-sliders-horizontal" class="size-4 shrink-0 text-muted" />
         <div>
           <h2 class="text-sm font-semibold text-highlighted">运行环境</h2>
           <p class="mt-1 text-xs text-muted">当前进程实际使用的关键配置，只读。</p>
         </div>
       </header>
-      <dl class="divide-y divide-default">
+      <dl class="divide-y divide-muted">
         <div v-for="row in environmentRows" :key="row.label" class="flex items-center justify-between gap-4 px-4 py-3 sm:px-5">
           <dt class="shrink-0 text-xs text-muted">{{ row.label }}</dt>
           <dd class="min-w-0 truncate text-right font-mono text-xs text-default" :title="row.value">{{ row.value }}</dd>
@@ -108,7 +104,7 @@ const environmentRows = computed(() => {
 
     <!-- 会话与版本 -->
     <div v-if="settings" class="grid gap-4 sm:grid-cols-2">
-      <section class="rounded-xl border border-default bg-elevated/50 p-4 sm:p-5">
+      <section class="rounded-xl border border-default bg-elevated p-4 sm:p-5">
         <div class="flex items-center justify-between gap-3">
           <h2 class="text-sm font-semibold text-highlighted">当前管理会话</h2>
           <span class="inline-flex items-center gap-2 text-xs text-muted">
@@ -118,7 +114,7 @@ const environmentRows = computed(() => {
         </div>
         <div class="mt-4 flex items-center gap-2">
           <p class="text-lg font-semibold tracking-tight text-highlighted">{{ currentUser }}</p>
-          <UBadge color="neutral" variant="subtle" size="sm" class="rounded-md">管理员</UBadge>
+          <UBadge color="neutral" variant="soft" size="sm" class="rounded-md bg-muted">管理员</UBadge>
         </div>
         <p class="mt-1 text-xs text-muted">凭证方式：HttpOnly 安全 Cookie 会话</p>
         <UButton
@@ -133,7 +129,7 @@ const environmentRows = computed(() => {
         </UButton>
       </section>
 
-      <section class="rounded-xl border border-default bg-elevated/50 p-4 sm:p-5">
+      <section class="rounded-xl border border-default bg-elevated p-4 sm:p-5">
         <h2 class="text-sm font-semibold text-highlighted">实例版本</h2>
         <p class="mt-4 font-mono text-lg font-semibold tracking-tight text-highlighted">{{ settings.version.version }}</p>
         <dl class="mt-2 space-y-1 text-xs">

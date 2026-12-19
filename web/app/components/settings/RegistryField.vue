@@ -100,16 +100,16 @@ function handleReset() {
       <div class="min-w-0">
         <div class="flex flex-wrap items-center gap-2">
           <label :for="controlId" class="text-sm font-medium text-default">{{ field.label }}</label>
-          <UBadge :color="stage.color" variant="subtle" size="sm" class="rounded-md">
+          <UBadge :color="stage.color" variant="soft" size="sm" class="rounded-md">
             {{ stage.label }}
           </UBadge>
-          <UBadge v-if="dirty" color="warning" variant="subtle" size="sm" class="rounded-md">
+          <UBadge v-if="dirty" color="warning" variant="soft" size="sm" class="rounded-md">
             未保存
           </UBadge>
-          <UBadge v-else-if="overridden" color="neutral" variant="subtle" size="sm" class="rounded-md">
+          <UBadge v-else-if="overridden" color="neutral" variant="soft" size="sm" class="rounded-md bg-muted">
             已覆盖
           </UBadge>
-          <UBadge v-if="invalid" color="error" variant="subtle" size="sm" class="rounded-md">
+          <UBadge v-if="invalid" color="error" variant="soft" size="sm" class="rounded-md">
             存储值无效
           </UBadge>
         </div>
@@ -134,7 +134,7 @@ function handleReset() {
             <UButton
               v-if="secretAction"
               color="neutral"
-              variant="outline"
+              variant="soft"
               :icon="secretAction === 'clear-stored' ? 'i-lucide-eraser' : 'i-lucide-undo-2'"
               class="min-h-11 shrink-0 sm:min-h-10"
               @click="handleSecretAction"
@@ -198,6 +198,7 @@ function handleReset() {
           :id="controlId"
           :model-value="listValue"
           :add-on-blur="true"
+          :ui="{ item: 'ring-0 bg-muted rounded-md' }"
           placeholder="输入后回车添加"
           class="min-h-11 w-full sm:min-h-10"
           @update:model-value="value => emit('update', field.key, value)"

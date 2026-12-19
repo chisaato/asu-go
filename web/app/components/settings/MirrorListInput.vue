@@ -58,7 +58,7 @@ function removeRow(index: number) {
       />
     </div>
     <div class="flex flex-wrap items-center gap-2">
-      <UButton color="neutral" variant="outline" size="sm" icon="i-lucide-plus" class="min-h-11 sm:min-h-8" @click="addRow">
+      <UButton color="neutral" variant="soft" size="sm" icon="i-lucide-plus" class="min-h-11 sm:min-h-8" @click="addRow">
         添加镜像
       </UButton>
       <span class="text-xs text-muted">源与镜像前缀都应以 / 结尾。</span>
