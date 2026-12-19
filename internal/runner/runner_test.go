@@ -271,3 +271,41 @@ func TestScriptQuotingAndInputs(t *testing.T) {
 		t.Fatal("接受无效 key")
 	}
 }
+
+type fixedJobTimeout time.Duration
+
+func (f fixedJobTimeout) JobTimeout(context.Context) (time.Duration, error) { return time.Duration(f), nil }
+
+type failingJobTimeout struct{}
+
+func (failingJobTimeout) JobTimeout(context.Context) (time.Duration, error) {
+	return 0, errors.New("lookup failed")
+}
+
+func TestRunJobTimeoutProvider(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		provider JobTimeoutProvider
+		static   time.Duration
+		job      time.Duration
+	}{
+		{name: "provider overrides static", provider: fixedJobTimeout(10 * time.Millisecond), static: time.Hour},
+		{name: "lookup error falls back to static", provider: failingJobTimeout{}, static: 10 * time.Millisecond},
+		{name: "job timeout beats provider and static", provider: fixedJobTimeout(time.Hour), static: time.Hour, job: 10 * time.Millisecond},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, _, j := setupRunner(t, runtime.FakePlan{Delay: time.Second})
+			r.JobTimeout = tc.static
+			r.JobTimeoutProvider = tc.provider
+			j.JobTimeout = tc.job
+			_, err := r.Run(context.Background(), j)
+			var runErr *Error
+			if !errors.As(err, &runErr) || runErr.Kind != "timeout" {
+				t.Fatalf("%+v", err)
+			}
+			if !errors.Is(err, context.DeadlineExceeded) {
+				t.Fatal(err)
+			}
+		})
+	}
+}

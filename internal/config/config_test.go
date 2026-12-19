@@ -223,3 +223,24 @@ func TestLogFormatValidValues(t *testing.T) {
 		}
 	}
 }
+
+func TestOverlayWhitelist(t *testing.T) {
+	cfg := Default()
+	if err := OverlayChecked(&cfg, []byte("queue:\n  job_timeout: 30m\n")); err != nil {
+		t.Fatalf("白名单字段应可覆盖: %v", err)
+	}
+	if cfg.Queue.JobTimeout.String() != "30m0s" {
+		t.Fatalf("got %v", cfg.Queue.JobTimeout)
+	}
+	for _, bad := range []string{
+		"log:\n  level: debug\n",
+		"data_dir: /elsewhere\n",
+		"server:\n  listen: ':9000'\n",
+		"admin:\n  users: []\n",
+		"queue:\n  driver: memory\n",
+	} {
+		if err := OverlayChecked(&cfg, []byte(bad)); err == nil {
+			t.Fatalf("应拒绝覆盖 %q", bad)
+		}
+	}
+}

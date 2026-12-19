@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -214,6 +215,59 @@ func Decode(r io.Reader) (Config, error) {
 		return Config{}, errors.New("配置只允许一个 YAML 文档")
 	}
 	return cfg, nil
+}
+
+// overlayAllowed 是允许从 SQLite 覆盖的启动配置字段白名单。
+// log.*、data_dir、server.listen、runtime.driver/socket、队列/存储驱动、
+// admin.users/session_secret/api_token 不在其中：它们在 logger/DB 打开后才生效，
+// 覆盖会造成状态分裂或压过 flag/环境变量的优先级。
+var overlayAllowed = map[string]map[string]bool{
+	"server":      {"default_distro": true, "cors": true},
+	"admin":       {"session_ttl": true, "access_token_ttl": true, "refresh_token_ttl": true, "refresh_absolute_ttl": true, "oidc": true},
+	"queue":       {"max_concurrent_builds": true, "max_pending_jobs": true, "job_timeout": true, "build_ttl": true, "build_unversioned_ttl": true, "build_defaults_ttl": true, "build_failure_ttl": true},
+	"build":       {"allow_defaults": true, "max_defaults_length": true, "max_custom_rootfs_size_mb": true, "repository_allow_list": true},
+	"cleaner":     {"interval": true, "orphan_grace": true},
+	"runtime":     {"rolling_recheck": true, "scavenger_interval": true, "pull_policy": true, "memory_limit": true, "cpus": true},
+	"runner":      {"verbose": true, "cache": true, "mirrors": true},
+	"metadata":    {"refresh_interval": true, "cache_ttl": true},
+	"diagnostics": {"retention": true, "keep_container_ttl": true, "max_kept": true},
+}
+
+// Overlay 把部分配置（YAML/JSON）叠加到现有配置上，仅覆盖白名单内出现的字段。
+func Overlay(cfg *Config, data []byte) error {
+	var probe map[string]any
+	if err := yaml.Unmarshal(data, &probe); err != nil {
+		return fmt.Errorf("解析配置覆盖: %w", err)
+	}
+	for section, raw := range probe {
+		fields, ok := overlayAllowed[section]
+		if !ok {
+			return fmt.Errorf("配置覆盖不允许字段 %s", section)
+		}
+		values, ok := raw.(map[string]any)
+		if !ok {
+			return fmt.Errorf("配置覆盖 %s 必须是对象", section)
+		}
+		for key := range values {
+			if !fields[key] {
+				return fmt.Errorf("配置覆盖不允许字段 %s.%s", section, key)
+			}
+		}
+	}
+	d := yaml.NewDecoder(bytes.NewReader(data))
+	d.KnownFields(true)
+	if err := d.Decode(cfg); err != nil {
+		return fmt.Errorf("叠加配置: %w", err)
+	}
+	return nil
+}
+
+// OverlayChecked 叠加配置并校验结果，供启动加载与后台保存预检共用。
+func OverlayChecked(cfg *Config, data []byte) error {
+	if err := Overlay(cfg, data); err != nil {
+		return err
+	}
+	return cfg.Validate()
 }
 
 // FindConfigFile 返回找到的有效配置文件路径，未找到时返回错误。

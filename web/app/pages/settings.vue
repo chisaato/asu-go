@@ -3,15 +3,51 @@ import { useSettings } from '~/composables/useSettings'
 
 const {
   settings,
+  jobTimeout,
+  configOverlay,
+  configConfigured,
   loading,
+  savingConfig,
+  savingJobTimeout,
   probing,
   error,
   fetchSettings,
+  fetchJobTimeout,
+  fetchConfigOverlay,
+  saveConfigOverlay,
+  saveJobTimeout,
   probeEngine
 } = useSettings()
 
 const api = useAdminApi()
 const currentUser = ref('admin')
+const timeoutInput = ref('')
+const timeoutMessage = ref('')
+const configMessage = ref('')
+
+watch(jobTimeout, value => {
+  if (value) timeoutInput.value = value.job_timeout
+}, { immediate: true })
+
+async function handleSaveJobTimeout() {
+  timeoutMessage.value = ''
+  try {
+    await saveJobTimeout(timeoutInput.value.trim())
+    timeoutMessage.value = '已保存，下一次构建起生效（无需重启）'
+  } catch (e) {
+    timeoutMessage.value = getApiErrorMessage(e, '保存失败')
+  }
+}
+
+async function handleSaveConfig() {
+  configMessage.value = ''
+  try {
+    await saveConfigOverlay(configOverlay.value)
+    configMessage.value = '已保存，重启服务后生效'
+  } catch (e) {
+    configMessage.value = getApiErrorMessage(e, '保存失败')
+  }
+}
 
 async function loadMe() {
   try {
@@ -32,6 +68,8 @@ async function handleLogout() {
 
 onMounted(() => {
   void fetchSettings()
+  void fetchJobTimeout()
+  void fetchConfigOverlay()
   void loadMe()
 })
 </script>
@@ -137,6 +175,84 @@ onMounted(() => {
               <span class="text-default font-medium break-all">{{ settings.runner.network }}</span>
             </div>
           </div>
+        </div>
+      </div>
+
+      <!-- 构建超时（运行时可调，持久化到 SQLite） -->
+      <div class="rounded-xl border border-default bg-elevated/70 shadow-xs overflow-hidden">
+        <div class="flex flex-wrap items-center justify-between gap-2.5 p-4 sm:px-5 border-b border-default bg-muted/20">
+          <div class="flex items-center gap-2.5">
+            <div class="p-1.5 rounded-lg bg-amber-500/10 text-amber-400">
+              <UIcon name="i-lucide-timer" class="size-4 sm:size-5" />
+            </div>
+            <div>
+              <h2 class="text-sm font-semibold text-highlighted">构建超时</h2>
+              <p class="text-[11px] text-muted mt-0.5">单次构建最长执行时间，超时将终止并标记为 timeout</p>
+            </div>
+          </div>
+          <UBadge :color="jobTimeout?.configured ? 'success' : 'neutral'" variant="subtle" size="xs" class="font-mono border-default">
+            {{ jobTimeout?.configured ? '数据库设置' : '配置文件默认' }}
+          </UBadge>
+        </div>
+
+        <div class="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-end gap-3">
+          <label class="flex-1 min-w-0">
+            <span class="text-xs font-medium text-muted block mb-1.5">超时时长（Go duration）</span>
+            <UInput v-model="timeoutInput" placeholder="例如 15m、1h30m" />
+            <span class="text-[11px] text-muted mt-1 block">下一次发起构建时读取，无需重启服务</span>
+          </label>
+          <UButton
+            color="primary"
+            size="sm"
+            icon="i-lucide-save"
+            :loading="savingJobTimeout"
+            @click="handleSaveJobTimeout"
+          >
+            保存
+          </UButton>
+        </div>
+        <div
+          v-if="timeoutMessage"
+          class="px-4 sm:px-5 pb-4 text-xs"
+          :class="timeoutMessage.includes('已保存') ? 'text-emerald-400' : 'text-red-400'"
+        >
+          {{ timeoutMessage }}
+        </div>
+      </div>
+
+      <!-- SQLite 配置覆盖（重启生效） -->
+      <div class="rounded-xl border border-default bg-elevated/70 shadow-xs overflow-hidden">
+        <div class="flex flex-wrap items-center justify-between gap-2.5 p-4 sm:px-5 border-b border-default bg-muted/20">
+          <div class="flex items-center gap-2.5">
+            <div class="p-1.5 rounded-lg bg-violet-500/10 text-violet-400">
+              <UIcon name="i-lucide-file-code-2" class="size-4 sm:size-5" />
+            </div>
+            <div>
+              <h2 class="text-sm font-semibold text-highlighted">配置覆盖（SQLite）</h2>
+              <p class="text-[11px] text-muted mt-0.5">YAML/JSON 片段，启动时叠加到磁盘配置</p>
+            </div>
+          </div>
+          <UBadge :color="configConfigured ? 'success' : 'neutral'" variant="subtle" size="xs" class="font-mono border-default">
+            {{ configConfigured ? '已有覆盖' : '未设置' }}
+          </UBadge>
+        </div>
+
+        <div class="p-4 sm:p-5 space-y-3">
+          <UTextarea
+            v-model="configOverlay"
+            :rows="10"
+            placeholder="queue:&#10;  max_concurrent_builds: 4&#10;cleaner:&#10;  interval: 30m"
+            class="font-mono text-xs w-full"
+          />
+          <div class="flex flex-wrap items-center gap-3">
+            <UButton color="primary" size="sm" icon="i-lucide-save" :loading="savingConfig" @click="handleSaveConfig">
+              保存（重启生效）
+            </UButton>
+            <span class="text-[11px] text-muted">仅填写要覆盖的字段；保存前会校验配置是否合法</span>
+          </div>
+          <p v-if="configMessage" class="text-xs" :class="configMessage.startsWith('已保存') ? 'text-emerald-400' : 'text-red-400'">
+            {{ configMessage }}
+          </p>
         </div>
       </div>
 

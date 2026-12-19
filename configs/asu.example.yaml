@@ -46,6 +46,7 @@ queue:
   driver: sqlite
   max_concurrent_builds: 2
   max_pending_jobs: 200
+  # 单次构建超时默认值；可在管理后台 /admin/api/settings/job-timeout 运行时修改并持久化到 SQLite
   job_timeout: 10m
   build_ttl: 168h
   build_unversioned_ttl: 24h

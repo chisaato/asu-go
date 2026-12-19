@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { type Job, statuses, relativeTime, absoluteTime } from '~/utils/jobs'
+import { type Job, type ReplayParams, statuses, relativeTime, absoluteTime, toReplayOptions } from '~/utils/jobs'
 import { parseClient } from '~/utils/format'
 
 const route = useRoute()
@@ -17,11 +17,15 @@ const pageSize = 25
 // 选中的批量操作 ID 集合
 const selectedIds = ref<Set<string>>(new Set())
 
-// 对话框状态
+// 对话框状态（重试与诊断重放共用参数对话框）
 const replayDialogOpen = ref(false)
 const replayingJob = ref<Job | null>(null)
-const retainContainer = ref(false)
+const retryDialogOpen = ref(false)
+const retryingJob = ref<Job | null>(null)
 const replayBusy = ref(false)
+
+const diagnosticDefaults: Partial<ReplayParams> = { verbose: true, keep_container: true }
+const retryDefaults: Partial<ReplayParams> = { verbose: false, keep_container: false }
 
 const cancelDialogOpen = ref(false)
 const cancelingId = ref<string | null>(null)
@@ -113,17 +117,16 @@ async function executeCancel() {
 // 行操作：重放诊断
 function openReplayDialog(job: Job) {
   replayingJob.value = job
-  retainContainer.value = false
   replayDialogOpen.value = true
 }
 
-async function executeReplay() {
+async function executeReplay(params: ReplayParams) {
   if (!replayingJob.value) return
   replayBusy.value = true
   try {
     const res = await api<{ id?: string, request_hash?: string }>(`/jobs/${encodeURIComponent(replayingJob.value.id)}/replay`, {
       method: 'POST',
-      body: { retain_container: retainContainer.value }
+      body: { options: toReplayOptions(params) }
     })
     replayDialogOpen.value = false
     const newId = res.id || res.request_hash
@@ -137,22 +140,30 @@ async function executeReplay() {
   }
 }
 
-// 行操作：重试
-async function retryJob(job: Job) {
+// 行操作：重试（可附加本次构建参数）
+function openRetryDialog(job: Job) {
+  retryingJob.value = job
+  retryDialogOpen.value = true
+}
+
+async function executeRetry(params: ReplayParams) {
+  if (!retryingJob.value) return
+  replayBusy.value = true
   try {
-    // 提交原始请求体
+    const request = (retryingJob.value.request ?? {}) as Record<string, unknown>
     const res = await api<{ id?: string, request_hash?: string }>('/replay', {
       method: 'POST',
-      body: job.request
+      body: { ...request, options: toReplayOptions(params) }
     })
+    retryDialogOpen.value = false
     const newId = res.id || res.request_hash
     if (newId) {
       await navigateTo(`/jobs/${newId}`)
     } else {
       await refresh()
     }
-  } catch {
-    /* 忽略 */
+  } finally {
+    replayBusy.value = false
   }
 }
 
@@ -356,7 +367,7 @@ async function executeBatchDelete() {
                 color="warning"
                 variant="ghost"
                 size="xs"
-                @click="retryJob(job)"
+                @click="openRetryDialog(job)"
               >
                 重试
               </UButton>
@@ -420,25 +431,26 @@ async function executeBatchDelete() {
       @cancel="deleteBatchDialogOpen = false"
     />
 
-    <!-- 诊断重放模态框 -->
-    <UModal v-model:open="replayDialogOpen" title="发起诊断重放 (Replay)" description="基于相同的构建参数重新启动容器以诊断构建问题">
-      <template #body>
-        <div class="space-y-4">
-          <div class="rounded-lg bg-muted/10 p-3 text-xs space-y-1">
-            <p><span class="text-muted">原始任务：</span><span class="font-mono">{{ replayingJob?.id }}</span></p>
-            <p><span class="text-muted">设备型号：</span><span>{{ replayingJob?.profile }}</span></p>
-          </div>
-          <div class="flex items-center gap-2">
-            <USwitch v-model="retainContainer" label="保留容器环境（便于管理员进入容器调试）" />
-          </div>
-        </div>
-      </template>
-      <template #footer>
-        <div class="flex justify-end gap-2 w-full">
-          <UButton color="neutral" variant="ghost" :disabled="replayBusy" @click="replayDialogOpen = false">取消</UButton>
-          <UButton color="primary" :loading="replayBusy" @click="executeReplay">立即重放</UButton>
-        </div>
-      </template>
-    </UModal>
+    <!-- 诊断重放参数 -->
+    <ReplayOptionsDialog
+      v-model:open="replayDialogOpen"
+      title="发起诊断重放 (Replay)"
+      description="基于相同构建参数重新启动，可单独指定本次任务的参数"
+      :busy="replayBusy"
+      :job-id="replayingJob?.id ?? ''"
+      :defaults="diagnosticDefaults"
+      @submit="executeReplay"
+    />
+
+    <!-- 重试参数 -->
+    <ReplayOptionsDialog
+      v-model:open="retryDialogOpen"
+      title="重试构建"
+      description="使用原请求重新构建，可为本次任务单独指定参数"
+      :busy="replayBusy"
+      :job-id="retryingJob?.id ?? ''"
+      :defaults="retryDefaults"
+      @submit="executeRetry"
+    />
   </div>
 </template>

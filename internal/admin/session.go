@@ -99,6 +99,10 @@ func RegisterAuth(router *gin.Engine, cfg config.Admin, logger *zap.Logger, opts
 	group.GET("/config", s.authConfig)
 	authGroup.GET("/config", s.authConfig)
 
+	// OOBE：用户表为空时创建首个管理员（免认证，创建后自动关闭）
+	authGroup.GET("/setup", s.setupStatus)
+	authGroup.POST("/setup", s.setup)
+
 	// OIDC 登录与回调（免认证）
 	group.GET("/oidc/login", s.oidcLogin)
 	authGroup.GET("/oidc/login", s.oidcLogin)
@@ -515,6 +519,68 @@ func (s *Sessions) clearAllCookies(c *gin.Context) {
 	}
 }
 
+// setupRequired 判断是否需要 OOBE（用户表为空）。
+func (s *Sessions) setupRequired() bool {
+	if s.store == nil {
+		return false
+	}
+	has, err := s.store.HasUsers(context.Background())
+	return err == nil && !has
+}
+
+func (s *Sessions) setupStatus(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	c.JSON(http.StatusOK, gin.H{"setup_required": s.setupRequired()})
+}
+
+// ErrSetupInvalid 表示 OOBE 输入不满足密码策略。
+var ErrSetupInvalid = errors.New("用户名不得为空，密码至少 8 位")
+
+// createFirstUser 承载 OOBE 的业务逻辑，handler 只负责绑定与序列化。
+func (s *Sessions) createFirstUser(ctx context.Context, name, password string) error {
+	if !s.setupRequired() {
+		return ErrSetupClosed
+	}
+	if strings.TrimSpace(name) == "" || len(password) < 8 {
+		return ErrSetupInvalid
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return fmt.Errorf("生成密码哈希: %w", err)
+	}
+	if err := s.store.CreateFirstUser(ctx, name, string(hash)); err != nil {
+		return fmt.Errorf("创建首个管理员: %w", err)
+	}
+	return nil
+}
+
+// setup 创建首个管理员，仅在用户表为空时可用；无需认证。
+func (s *Sessions) setup(c *gin.Context) {
+	var req struct {
+		Name     string `json:"name" binding:"required"`
+		Password string `json:"password" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		_ = c.Error(err)
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": "用户名与密码不得为空"})
+		return
+	}
+	if err := s.createFirstUser(c.Request.Context(), req.Name, req.Password); err != nil {
+		_ = c.Error(err)
+		switch {
+		case errors.Is(err, ErrSetupClosed):
+			c.JSON(http.StatusConflict, gin.H{"error": "管理员已初始化"})
+		case errors.Is(err, ErrSetupInvalid):
+			c.JSON(http.StatusUnprocessableEntity, gin.H{"error": err.Error()})
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "创建管理员失败"})
+		}
+		return
+	}
+	logging.OrNop(s.logger).Info("OOBE：已创建首个管理员", zap.String("component", "admin"), zap.String("username", req.Name))
+	c.JSON(http.StatusCreated, gin.H{"ok": true})
+}
+
 func (s *Sessions) authConfig(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
 	enabled := s.oidc != nil
@@ -526,6 +592,7 @@ func (s *Sessions) authConfig(c *gin.Context) {
 		"oidc_enabled":     enabled,
 		"oidc_button_text": buttonText,
 		"oidc_login_url":   "/admin/api/auth/oidc/login",
+		"setup_required":   s.setupRequired(),
 	})
 }
 

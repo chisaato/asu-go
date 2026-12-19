@@ -25,6 +25,7 @@ import (
 	"github.com/chisaato/asu-go/internal/queue"
 	"github.com/chisaato/asu-go/internal/runner"
 	"github.com/chisaato/asu-go/internal/runtime"
+	"github.com/chisaato/asu-go/internal/settings"
 	"github.com/chisaato/asu-go/internal/sources"
 	"github.com/chisaato/asu-go/internal/store"
 	"github.com/chisaato/asu-go/internal/stream"
@@ -45,13 +46,25 @@ func runServe(parent context.Context, cfg config.Config) error {
 	logger.Info("生效配置", zap.String("component", "server"), zap.String("version", Version), zap.String("listen", cfg.Server.Listen), zap.String("data_dir", cfg.DataDir), zap.String("engine", cfg.Runtime.Driver), zap.String("socket", cfg.Runtime.Socket), zap.Int("max_concurrent_builds", cfg.Queue.MaxConcurrentBuilds), zap.String("queue_driver", cfg.Queue.Driver), zap.String("store_driver", cfg.Store.Driver), zap.String("stats_driver", cfg.Stats.Driver), zap.String("log_level", cfg.Log.Level), zap.String("log_format", cfg.Log.Format))
 	ctx, stop := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	database, err := db.Open(ctx, cfg.DataDir)
+	database, err := db.OpenExisting(ctx, cfg.DataDir)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = database.Close() }()
 	if err := database.Migrate(ctx); err != nil {
 		return err
+	}
+	settingsStore := &settings.Store{DB: database.DB}
+	if raw, ok, err := settingsStore.Config(ctx); err != nil {
+		return fmt.Errorf("读取配置覆盖: %w", err)
+	} else if ok {
+		if err := config.OverlayChecked(&cfg, raw); err != nil {
+			return fmt.Errorf("叠加后的配置无效: %w", err)
+		}
+		logger.Info("已应用 SQLite 配置覆盖", zap.String("component", "server"))
+	}
+	if err := settingsStore.EnsureJobTimeout(ctx, cfg.Queue.JobTimeout); err != nil {
+		return fmt.Errorf("初始化构建超时设置: %w", err)
 	}
 	catalog := sources.NewStore(database)
 	if err := catalog.SeedDefaults(ctx); err != nil {
@@ -102,7 +115,7 @@ func runServe(parent context.Context, cfg config.Config) error {
 		return err
 	}
 	packageCache := &runner.PackageCache{Enabled: cfg.Runner.Cache.Enabled, Dir: cfg.CacheDir(), MaxBytes: cfg.Runner.Cache.MaxSizeGB * (1 << 30), Logger: logger}
-	buildRunner := &runner.Runner{Logger: logger, Runtime: rt, Hub: hub, JobTimeout: cfg.Queue.JobTimeout, RollingRecheck: cfg.Runtime.RollingRecheck, Verbose: cfg.Runner.Verbose, Cache: packageCache}
+	buildRunner := &runner.Runner{Logger: logger, Runtime: rt, Hub: hub, JobTimeout: cfg.Queue.JobTimeout, JobTimeoutProvider: settingsStore, RollingRecheck: cfg.Runtime.RollingRecheck, Verbose: cfg.Runner.Verbose, Cache: packageCache}
 	for _, mirror := range cfg.Runner.Mirrors {
 		buildRunner.Mirrors = append(buildRunner.Mirrors, runner.Mirror{From: mirror.From, To: mirror.To})
 	}
@@ -116,6 +129,8 @@ func runServe(parent context.Context, cfg config.Config) error {
 	admin.RegisterEvents(adminGroup, jobs, rt, &cfg, logService)
 	admin.RegisterOverview(adminGroup, jobs, rt, &cfg)
 	admin.RegisterSettings(adminGroup, &cfg, rt)
+	admin.RegisterSettingsWrite(adminGroup, settingsStore, cfg.Queue.JobTimeout)
+	admin.RegisterConfigSettings(adminGroup, settingsStore, &cfg)
 	artifactStore := &store.Local{Dir: cfg.StoreDir(), Logger: logger}
 	jobs.Publisher = artifactStore
 	for _, routes := range public {

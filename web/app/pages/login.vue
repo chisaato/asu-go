@@ -25,6 +25,10 @@ onMounted(async () => {
     const cfg = await api<AuthConfigResponse>('/auth/config', {
       redirectOnUnauthorized: false
     })
+    if (cfg?.setup_required) {
+      await navigateTo('/setup', { replace: true })
+      return
+    }
     if (cfg?.oidc_enabled) {
       oidcEnabled.value = true
       if (cfg.oidc_button_text) {

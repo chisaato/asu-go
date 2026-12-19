@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { type Job, prettyJSON } from '~/utils/jobs'
+import { type Job, type ReplayParams, prettyJSON, toReplayOptions } from '~/utils/jobs'
 import { parseClient, formatBytes } from '~/utils/format'
 
 const route = useRoute()
@@ -28,6 +28,8 @@ const activeTab = ref('logs')
 // 操作确认框状态
 const cancelDialogOpen = ref(false)
 const cancelBusy = ref(false)
+const replayDialogOpen = ref(false)
+const replayBusy = ref(false)
 
 async function fetchJobDetail() {
   loading.value = true
@@ -122,18 +124,26 @@ async function executeCancel() {
 }
 
 // 诊断重放
-async function replayThisJob() {
+function openReplayDialog() {
+  replayDialogOpen.value = true
+}
+
+async function executeReplay(params: ReplayParams) {
+  replayBusy.value = true
   try {
     const res = await api<{ id?: string, request_hash?: string }>(`/jobs/${encodeURIComponent(jobId.value)}/replay`, {
       method: 'POST',
-      body: { retain_container: false }
+      body: {
+        options: toReplayOptions(params)
+      }
     })
+    replayDialogOpen.value = false
     const newId = res.id || res.request_hash
     if (newId) {
       await navigateTo(`/jobs/${newId}`)
     }
-  } catch {
-    /* 忽略 */
+  } finally {
+    replayBusy.value = false
   }
 }
 
@@ -241,7 +251,7 @@ onUnmounted(() => {
             variant="outline"
             size="sm"
             icon="i-lucide-refresh-cw"
-            @click="replayThisJob"
+            @click="openReplayDialog"
           >
             诊断重放
           </UButton>
@@ -399,6 +409,16 @@ onUnmounted(() => {
       :loading="cancelBusy"
       @confirm="executeCancel"
       @cancel="cancelDialogOpen = false"
+    />
+
+    <ReplayOptionsDialog
+      v-model:open="replayDialogOpen"
+      title="发起诊断重放 (Replay)"
+      description="基于相同构建参数重新启动，可单独指定本次任务的参数"
+      :busy="replayBusy"
+      :job-id="jobId"
+      :defaults="{ verbose: true, keep_container: true }"
+      @submit="executeReplay"
     />
   </div>
 </template>

@@ -59,4 +59,4 @@ Go · Gin · Cobra · YAML 配置 · Zap · SQLite ｜ Bun · Nuxt 4 · Nuxt UI�
 
 ## 🤝 参与开发
 
-`make dev` / `make build` / `make test` / `make lint`，约定见 [AGENTS.md](AGENTS.md) 与 [docs/tech-stack.md](docs/tech-stack.md)。
+`just dev` / `just build` / `just test` / `just lint`，约定见 [AGENTS.md](AGENTS.md) 与 [docs/tech-stack.md](docs/tech-stack.md)。

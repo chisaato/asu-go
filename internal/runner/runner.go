@@ -45,6 +45,8 @@ type Job struct {
 	Env                           []string
 	// ArtifactDir 由调用方提供，建议为空的任务专属临时目录。
 	ArtifactDir string
+	// JobTimeout 单次任务的可选超时覆盖（重放/重试时由管理员指定），0 表示使用全局设置。
+	JobTimeout time.Duration
 	// OnHandle 必须同步持久化句柄；失败会终止执行并清理。
 	OnHandle func(context.Context, runtime.Handle) error
 	OnStage  func(context.Context, Stage) error
@@ -67,6 +69,12 @@ func (e *Error) Error() string {
 }
 func (e *Error) Unwrap() error { return e.Cause }
 
+// JobTimeoutProvider 在每次构建开始时查询实时超时。
+// 由持久化设置实现；返回 0 表示未设置，调用方回退到静态配置。
+type JobTimeoutProvider interface {
+	JobTimeout(context.Context) (time.Duration, error)
+}
+
 type Runner struct {
 	Mirrors        []Mirror
 	Logger         *zap.Logger
@@ -76,6 +84,8 @@ type Runner struct {
 	RollingRecheck time.Duration
 	Verbose        bool
 	Cache          *PackageCache
+	// JobTimeoutProvider 非空时优先于 JobTimeout，每次构建都重新查询。
+	JobTimeoutProvider JobTimeoutProvider
 	// BuildScript 仅供受信任的组装层注入；nil 保持生产构建脚本。
 	BuildScript func(Job) (string, error)
 	pullMu      sync.Mutex
@@ -148,7 +158,22 @@ func (r *Runner) prepare(ctx context.Context, j Job) (runtime.ImageMetadata, err
 func (r *Runner) execute(parent context.Context, j Job, existing runtime.Handle) (result Result, err error) {
 	started := time.Now()
 	log := logging.OrNop(r.Logger).With(zap.String("component", "runner"), zap.String("job_id", j.ID), zap.String("request_hash", j.ID), zap.String("request_id", logging.RequestID(parent)), zap.String("distribution", j.Distribution), zap.String("version", j.Version), zap.String("target", j.Target), zap.String("profile", j.Profile))
-	log.Info("作业开始", zap.Bool("resumed", existing != ""))
+	timeout := j.JobTimeout
+	if timeout <= 0 {
+		timeout = r.JobTimeout
+	}
+	if r.JobTimeoutProvider != nil && j.JobTimeout <= 0 {
+		looked, lookupErr := r.JobTimeoutProvider.JobTimeout(parent)
+		if lookupErr != nil {
+			log.Warn("查询持久化构建超时失败，回退到配置值", zap.Error(lookupErr))
+		} else if looked > 0 {
+			timeout = looked
+		}
+	}
+	if timeout <= 0 {
+		timeout = 10 * time.Minute
+	}
+	log.Info("作业开始", zap.Bool("resumed", existing != ""), zap.Duration("job_timeout", timeout))
 	defer func() {
 		fields := []zap.Field{zap.Duration("duration", time.Since(started)), zap.Int64("exit_code", result.ExitCode)}
 		if err != nil {
@@ -172,10 +197,6 @@ func (r *Runner) execute(parent context.Context, j Job, existing runtime.Handle)
 	}
 	if err = r.Hub.Begin(j.ID); err != nil {
 		return result, err
-	}
-	timeout := r.JobTimeout
-	if timeout <= 0 {
-		timeout = 10 * time.Minute
 	}
 	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()

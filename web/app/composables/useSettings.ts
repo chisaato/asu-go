@@ -33,10 +33,20 @@ export interface SettingsData {
   }
 }
 
+export interface JobTimeoutData {
+  job_timeout: string
+  configured: boolean
+}
+
 export function useSettings() {
   const api = useAdminApi()
   const settings = ref<SettingsData | null>(null)
+  const jobTimeout = ref<JobTimeoutData | null>(null)
+  const configOverlay = ref('')
+  const configConfigured = ref(false)
   const loading = ref(false)
+  const savingConfig = ref(false)
+  const savingJobTimeout = ref(false)
   const probing = ref(false)
   const error = ref<string | null>(null)
 
@@ -94,6 +104,51 @@ export function useSettings() {
     }
   }
 
+  async function fetchJobTimeout() {
+    try {
+      jobTimeout.value = await api<JobTimeoutData>('/settings/job-timeout')
+    } catch {
+      // 旧后端没有该端点时降级为未设置状态
+      jobTimeout.value = { job_timeout: '10m0s', configured: false }
+    }
+  }
+
+  async function saveJobTimeout(value: string) {
+    savingJobTimeout.value = true
+    try {
+      jobTimeout.value = await api<JobTimeoutData>('/settings/job-timeout', {
+        method: 'PUT',
+        body: { job_timeout: value }
+      })
+    } finally {
+      savingJobTimeout.value = false
+    }
+  }
+
+  async function fetchConfigOverlay() {
+    try {
+      const res = await api<{ config: string, configured: boolean }>('/settings/config')
+      configOverlay.value = res.config ?? ''
+      configConfigured.value = !!res.configured
+    } catch {
+      /* 旧后端没有该端点时留空 */
+    }
+  }
+
+  async function saveConfigOverlay(value: string) {
+    savingConfig.value = true
+    try {
+      const res = await api<{ config: string, configured: boolean }>('/settings/config', {
+        method: 'PUT',
+        body: { config: value }
+      })
+      configOverlay.value = res.config ?? value
+      configConfigured.value = true
+    } finally {
+      savingConfig.value = false
+    }
+  }
+
   async function probeEngine() {
     probing.value = true
     try {
@@ -118,10 +173,19 @@ export function useSettings() {
 
   return {
     settings,
+    jobTimeout,
+    configOverlay,
+    configConfigured,
     loading,
+    savingConfig,
+    savingJobTimeout,
     probing,
     error,
     fetchSettings,
+    fetchJobTimeout,
+    fetchConfigOverlay,
+    saveConfigOverlay,
+    saveJobTimeout,
     probeEngine
   }
 }

@@ -24,12 +24,16 @@ type ReplayOptions struct {
 	ImageTag      string `json:"image_tag,omitempty"`
 	PullPolicy    string `json:"pull_policy,omitempty"`
 	SkipLimits    bool   `json:"skip_limits,omitempty"`
+	JobTimeout    string `json:"job_timeout,omitempty"`
 }
 
 func applyReplayOptions(j *runner.Job, o ReplayOptions) {
 	j.Verbose = o.Verbose != nil && *o.Verbose
 	j.KeepContainer = o.KeepContainer != nil && *o.KeepContainer
 	j.PullPolicy = o.PullPolicy
+	if d, err := time.ParseDuration(o.JobTimeout); err == nil && d > 0 {
+		j.JobTimeout = d
+	}
 	if o.ImageTag != "" {
 		base := strings.SplitN(j.Image, "@", 2)[0]
 		if i := strings.LastIndex(base, ":"); i > strings.LastIndex(base, "/") {
@@ -82,6 +86,12 @@ func (q *SQLite) Replay(ctx context.Context, origin string, r buildreq.Request, 
 	}
 	if o.PullPolicy != "" && o.PullPolicy != "missing" && o.PullPolicy != "always" && o.PullPolicy != "never" {
 		return failure(400, "invalid pull_policy"), nil
+	}
+	if o.JobTimeout != "" {
+		d, err := time.ParseDuration(o.JobTimeout)
+		if err != nil || d <= 0 {
+			return failure(400, "invalid job_timeout"), nil
+		}
 	}
 	if o.ImageTag != "" && !validImageTag(o.ImageTag) {
 		return failure(400, "invalid image_tag"), nil

@@ -9,6 +9,24 @@ import (
 	"testing"
 )
 
+func TestOpenExistingRequiresDatabase(t *testing.T) {
+	dir := t.TempDir()
+	if db, err := OpenExisting(context.Background(), dir); err == nil {
+		_ = db.Close()
+		t.Fatal("空目录应拒绝启动")
+	}
+	database, err := Open(context.Background(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = database.Close()
+	existing, err := OpenExisting(context.Background(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = existing.Close()
+}
+
 func TestMigrations(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()

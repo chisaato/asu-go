@@ -23,6 +23,26 @@ export interface Job {
   handle?: string
 }
 
+export interface ReplayParams {
+  job_timeout: string
+  verbose: boolean
+  keep_container: boolean
+  image_tag: string
+  pull_policy: string
+  skip_limits: boolean
+}
+
+export function toReplayOptions(p: ReplayParams) {
+  return {
+    job_timeout: p.job_timeout || undefined,
+    verbose: p.verbose,
+    keep_container: p.keep_container,
+    image_tag: p.image_tag || undefined,
+    pull_policy: p.pull_policy || undefined,
+    skip_limits: p.skip_limits
+  }
+}
+
 export const statuses = [
   { label: '全部状态', value: 'all' },
   { label: '排队中', value: 'queued' },

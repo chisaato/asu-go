@@ -90,6 +90,16 @@
   - 软件包选择器：输入软件包关键词（如 `luci-theme-argon`），支持添加自定义仓库源（Custom Repositories）与公钥。
   - 点击“立即构建”，自动打开终端弹窗展示构建全过程。
 
+### 3.6 运行时可调设置 (Runtime Settings)
+- 系统设置页的“构建超时”可在后台直接修改，无需重启服务：
+  - `GET /admin/api/settings/job-timeout`：返回 `{"job_timeout":"15m0s","configured":true}`；`configured=false` 表示尚未在数据库设置，使用 YAML 的 `queue.job_timeout` 默认值。
+  - `PUT /admin/api/settings/job-timeout`，请求体 `{"job_timeout":"15m"}`，值为正数 Go duration 字符串。
+  - 值持久化在 SQLite 的 `kv` 表（`settings.job_timeout`），**每次发起构建时重新读取**并对该次构建生效；Runner 启动时持有的配置值仅作为播种默认值与查询失败的回退。
+  - 超出超时的构建被终止并标记 `timeout`；每次构建的“作业开始”日志会带上 `job_timeout` 字段，便于核对实际生效值。
+- **单次覆盖**：任务列表的“重试”与“诊断重放”对话框可填写 `job_timeout`（Go duration，留空用全局值），一并支持 `verbose`、`keep_container`、`image_tag`、`pull_policy`、`skip_limits`。该值随重放任务存入 `jobs.options`，优先级高于全局设置；公开构建 API 不提供此参数（与原版 ASU 协议保持一致）。
+- **配置覆盖（重启生效）**：`GET/PUT /admin/api/settings/config` 读写存在 `kv.config.overlay` 的部分配置（YAML/JSON 片段），启动时叠加到磁盘配置并重新校验。只允许白名单字段（server.default_distro/cors、admin TTL/OIDC、queue、build、cleaner、runtime 的时长与策略、runner、metadata、diagnostics）；`log.*`、`data_dir`、`server.listen`、各类 driver/socket、`admin.users/secret/token` 不可覆盖——它们在 logger/DB 打开后才生效，覆盖会造成状态分裂或压过 flag/环境变量优先级。
+- **数据库缺失即拒绝启动**：`asu serve` 要求数据库文件已存在，缺失时直接失败并提示先执行 `asu db migrate`，不会以空库重新开放 OOBE。
+
 ---
 
 ## 4. 前端工程与嵌入式分发
@@ -103,7 +113,8 @@
 
 ## 5. 管理认证
 
-- `admin.users` 配置账号（`name`、bcrypt `password_hash`）；`printf '%s\n' '密码' | asu admin hash-password` 生成哈希。密码最长 72 字节，不通过命令行参数传密码；终端直接输入会回显，建议通过安全的 stdin 管道输入。
+- `admin.users` 配置账号（`name`、bcrypt `password_hash`）；`printf '%s\n' '密码' | asu admin hash-password` 生成哈希。密码最长 72 字节，不通过命令行参数传密码；终端直接输入会回显，建议通过安全的 stdin 管道输入。该字段仅作为首次引导导入 `admin_users` 表；用户在 SQLite 中创建后即可从 YAML 移除。
+- **OOBE**：`admin_users` 表为空时，`GET /admin/api/auth/setup` 返回 `{"setup_required":true}`，`/auth/config` 也带该字段；`POST /admin/api/auth/setup` 接收 `{"name":"...","password":"..."}`（密码至少 8 位）创建首个管理员，之后自动关闭并返回 409。前端检测到 `setup_required` 会跳转到 `/setup` 引导页。这是唯一无需认证的管理写入端点。
 - `POST /admin/api/login` 接收 JSON `{"name":"admin","password":"..."}`；成功返回 `{"name":"admin"}` 并设置签名 cookie（HttpOnly、SameSite=Lax、Path=/admin；直接 HTTPS 时带 Secure）。生产环境必须使用 HTTPS；反向代理必须保证外部 HTTPS，后端不信任客户端转发头。
 - `GET /admin/api/me` 返回当前用户名；Bearer 认证返回 `{"name":"api_token"}`。`POST /admin/api/logout` 清除浏览器 cookie，返回 204。无状态签名会话不提供服务端撤销；已复制的 cookie 在过期前仍有效。轮换密钥可统一失效所有会话。
 - `admin.session_ttl` 默认 24h；`admin.session_secret` 应设为高熵随机长字符串。为空时每次启动生成随机密钥并警告，重启后会话失效。

@@ -57,6 +57,19 @@ func Open(ctx context.Context, dataDir string) (*DB, error) {
 	return db, nil
 }
 
+// OpenExisting 要求数据库文件已存在，供正常服务启动使用。
+// 缺少数据库时直接拒绝启动，避免以空库重新开放 OOBE；首次初始化请用 `asu db migrate`。
+func OpenExisting(ctx context.Context, dataDir string) (*DB, error) {
+	path := filepath.Join(dataDir, Filename)
+	if _, err := os.Stat(path); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, fmt.Errorf("数据库不存在: %s；请先执行 `asu db migrate` 初始化", path)
+		}
+		return nil, fmt.Errorf("检查数据库 %s: %w", path, err)
+	}
+	return Open(ctx, dataDir)
+}
+
 func (d *DB) Migrate(ctx context.Context) error {
 	migrationFS, err := fs.Sub(migrations, "migrations")
 	if err != nil {

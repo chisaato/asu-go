@@ -60,7 +60,7 @@ PK(day, metric, dim)；`value INTEGER`。
 
 ## kv（杂项状态）
 
-`key TEXT PK`，`value JSON`。例如 `metadata.last_sync`。
+`key TEXT PK`，`value JSON`。例如 `metadata.last_sync`、`settings.job_timeout`（运行时可调的构建超时）、`config.overlay`（启动配置覆盖片段，以 JSON 字符串保存，见 docs/admin-dashboard.md §3.6）。
 
 ## 刻意不建表
 

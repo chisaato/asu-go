@@ -58,6 +58,54 @@ func (s *AuthStore) SyncUsers(ctx context.Context, users []config.AdminUser) err
 	return nil
 }
 
+// HasUsers 报告是否已有管理员用户，用于 OOBE 判定。
+func (s *AuthStore) HasUsers(ctx context.Context) (bool, error) {
+	if s.db == nil {
+		return false, errors.New("认证数据库未初始化")
+	}
+	var n int
+	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM admin_users`).Scan(&n); err != nil {
+		return false, fmt.Errorf("统计管理员用户: %w", err)
+	}
+	return n > 0, nil
+}
+
+// ErrSetupClosed 表示已有管理员用户，OOBE 通道已关闭。
+var ErrSetupClosed = errors.New("管理员已初始化")
+
+// CreateFirstUser 仅在用户表为空时创建首个管理员；bcrypt 哈希由调用方生成。
+func (s *AuthStore) CreateFirstUser(ctx context.Context, username, passwordHash string) error {
+	if s.db == nil {
+		return errors.New("认证数据库未初始化")
+	}
+	if strings.TrimSpace(username) == "" || passwordHash == "" {
+		return errors.New("用户名与密码哈希不得为空")
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("开启用户创建事务: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	var n int
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM admin_users`).Scan(&n); err != nil {
+		return fmt.Errorf("统计管理员用户: %w", err)
+	}
+	if n > 0 {
+		return ErrSetupClosed
+	}
+	now := time.Now().UTC()
+	_, err = tx.ExecContext(ctx, `
+		INSERT INTO admin_users (id, username, display_name, password_hash, role, created_at, password_changed_at)
+		VALUES (?, ?, ?, ?, 'admin', ?, ?)`, generateUUID(), username, username, passwordHash, now, now)
+	if err != nil {
+		return fmt.Errorf("写入管理员用户: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("提交管理员用户: %w", err)
+	}
+	return nil
+}
+
 // AuthenticateUser 验证用户名和密码，检查是否被禁用。
 func (s *AuthStore) AuthenticateUser(ctx context.Context, username, password string) (*User, error) {
 	if s.db == nil {

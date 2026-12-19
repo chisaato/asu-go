@@ -23,13 +23,13 @@ ASU-Go：用 Go 重写的 OpenWrt Attended Sysupgrade 服务端，单二进制�
 
 ## 常用命令
 
-统一通过 `Makefile`：
+统一通过 `justfile`（需安装 [just](https://github.com/casey/just)），不再维护 `Makefile`：
 
 ```bash
-make dev      # Go 服务 + Nuxt dev server（代理到 Go :8000）
-make build    # bun run generate → go build，产出单一二进制
-make test     # go test ./... ；前端 vitest
-make lint     # golangci-lint ；前端 eslint
+just dev      # Go 服务 + Nuxt dev server（代理到 Go :8000）
+just build    # bun run generate → go build，产出单一二进制
+just test     # go test ./... ；前端 vitest
+just lint     # golangci-lint ；前端 eslint
 ```
 
 前端只用 Bun（`bun install` / `bun run ...`），不要生成 `package-lock.json` / `yarn.lock` / `pnpm-lock.yaml`。
