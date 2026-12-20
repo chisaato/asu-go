@@ -74,7 +74,7 @@ func TestScriptMirrorsOrder(t *testing.T) {
 		}
 	}
 	script, err := Script(Job{})
-	if err != nil || strings.Contains(script, "sed -i") || strings.Contains(script, "##asu:mirrors=") {
+	if err != nil || strings.Contains(script, `"$repo"`) || strings.Contains(script, "##asu:mirrors=") {
 		t.Fatal("空列表不应生成替换", err)
 	}
 }

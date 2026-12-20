@@ -98,7 +98,7 @@ go func() {
 
 1. `prepare` 后通过 `Runtime.InspectImage` 读取镜像 `WorkingDir` 与 `User`；元数据按镜像名缓存在 Runner 进程内，显式 always 拉取（含 rolling 复查）后刷新。工作目录去掉尾随 `/`（根目录保留 `/`），空值回退 `/builder`；OpenWrt 通常是 `/builder`，ImmortalWrt 通常是 `/home/build/immortalwrt`，不按发行版硬编码。`create` 的 WorkingDir、脚本中的 BIN_DIR/FILES、manifest、归档注入和产物回收全部使用这一目录。info 日志记录 `component=runner`、`image`、`working_dir`、`user`。
 2. `create`：不覆盖镜像默认运行用户，不设 AutoRemove，不挂载任何宿主路径；沿用原版安全设置（`cap_drop=all`、`no_new_privileges`、非特权）与独立网络 `asu-build`（不存在则自动创建）；打 label `managed-by=asu-go`、`asu.request_hash=<hash>`。`put_archive` 在 `start` 之前注入 defaults 脚本（`asu-files/etc/uci-defaults/99-asu-defaults`）、repositories（apk 为 `repositories`，opkg 为 `repositories.conf`，按镜像内文件检测）、公钥。tar 文件和全部父目录显式设置 uid/gid：数字 `uid:gid` 原样使用，单独 uid 的 gid 取同值，空 User 为 root；用户名或无法推断时回退 `1000:1000` 并记 warn（不在宿主解析镜像用户名）。
-3. `start`：主进程为构建脚本，依次执行 `make info`、`make manifest`、`make image`。构建输出目录位于容器自身可写层（原版的 tmpfs 在容器退出后 `get_archive` 读不到）。
+3. `start`：主进程为构建脚本，依次执行 `make info`、`make manifest`、`make image`。执行 `make image` 前在 `.config` 中关闭 `CONFIG_QCOW2_IMAGES`、`CONFIG_VDI_IMAGES`、`CONFIG_VMDK_IMAGES`、`CONFIG_VHDX_IMAGES`、`CONFIG_ISO_IMAGES`（image 子 make 会 unset MAKEFLAGS，命令行变量传不进去）：ASU 只交付 sysupgrade 用的 `.img(.gz)`，不构建虚拟机与 ISO 镜像（x86 默认会生成全部格式，既拖慢构建，也会让 profiles.json 列出未提取的产物）。构建输出目录位于容器自身可写层（原版的 tmpfs 在容器退出后 `get_archive` 读不到）。
 4. `logs?follow=1`：Runner 流式读取并解析阶段标记。
 5. `wait` 取退出码；`get_archive` 取回产物（容器已退出也可取）；落盘成功后删除容器。
 

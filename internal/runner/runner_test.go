@@ -241,7 +241,7 @@ func TestScriptQuotingAndInputs(t *testing.T) {
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatal(string(out), err)
 	}
-	for _, want := range []string{"make info", "make manifest", "make image", "STRIP_ABI=1", "ROOTFS_PARTSIZE=123", "V=s", "Impossible package selection"} {
+	for _, want := range []string{"make info", "make manifest", "make image", "s/^CONFIG_QCOW2_IMAGES=.*/CONFIG_QCOW2_IMAGES=n/", "CONFIG_ISO_IMAGES=n", "STRIP_ABI=1", "ROOTFS_PARTSIZE=123", "V=s", "Impossible package selection"} {
 		if !strings.Contains(script, want) {
 			t.Fatal(want)
 		}

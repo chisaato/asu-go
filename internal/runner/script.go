@@ -109,6 +109,11 @@ func Script(j Job) (string, error) {
 		fmt.Fprintf(&b, "if grep -q '^CONFIG_TARGET_KERNEL_PARTSIZE=' .config; then sed -i 's/^CONFIG_TARGET_KERNEL_PARTSIZE=.*/CONFIG_TARGET_KERNEL_PARTSIZE=%d/' .config; else printf 'CONFIG_TARGET_KERNEL_PARTSIZE=%d\\n' >> .config; fi\n", j.KernelSizeMB, j.KernelSizeMB)
 	}
 	bin := path.Join(workingDir(j.WorkingDir), j.ID)
+	// ASU 只交付 sysupgrade 用的 .img(.gz)。image 子 make 会 unset MAKEFLAGS，命令行变量传不进去，
+	// 只能像内核分区大小一样直接改 .config，关闭虚拟机与 ISO 镜像。
+	for _, key := range []string{"CONFIG_QCOW2_IMAGES", "CONFIG_VDI_IMAGES", "CONFIG_VMDK_IMAGES", "CONFIG_VHDX_IMAGES", "CONFIG_ISO_IMAGES"} {
+		fmt.Fprintf(&b, "if grep -q '^%s=' .config; then sed -i 's/^%s=.*/%s=n/' .config; else printf '%s=n\\n' >> .config; fi\n", key, key, key, key)
+	}
 	b.WriteString("mkdir -p " + quote(bin) + "\nmake image" + common + " \"EXTRA_IMAGE_NAME=$(printf '%.12s' \"$hash\")\" " + quote("BIN_DIR="+bin))
 	if j.Defaults != "" {
 		b.WriteString(" " + quote("FILES="+path.Join(workingDir(j.WorkingDir), "asu-files")))
