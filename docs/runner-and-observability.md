@@ -174,6 +174,14 @@ metadata 不受此配置影响：内嵌 sources 默认仍为 `https://downloads.
 
 `apk add`、manifest 的已安装包查询、rootfs 准备和固件生成规则保持原样；不批量替代 `--match provides`，不复用两阶段 rootfs。性能收益以目标环境实测为准，不能从历史诊断脚本直接推导正式实现的耗时。
 
+### 3.9 内嵌镜像缓存
+
+`internal/mirrorcache` 在主路由 `/mirror/{upstream-host}/{path...}` 上提供带磁盘缓存的仓库反向代理，供构建容器使用。只有白名单主机（`downloads.openwrt.org`、`downloads.immortalwrt.org`）可被代理，只接受 GET/HEAD，不会成为开放代理。
+
+缓存键是完整上游 URL 的 SHA-256，元数据记录 ETag、Last-Modified、抓取时间与内容类型。索引类文件（`Packages`、`Packages.gz`、`packages.adb`、`index.json`、`sha256sums`、签名等）使用 `mirror_cache.index_ttl`；包与镜像 tarball 等大文件使用 `mirror_cache.file_ttl`。过期后带 `If-None-Match` / `If-Modified-Since` 回源：304 只刷新时间，200 原子替换；上游失败时返回旧内容并标记 `X-ASU-Cache: STALE`，无旧内容时透传状态码。同一 URL 的并发请求只回源一次，容量按 `mirror_cache.max_size_gb` 做 LRU 淘汰。
+
+启用 `mirror_cache.enabled` 后，构建脚本在 `runner.mirrors` 规则之前插入已知上游主机的重写规则：官方仓库前缀先被改写到缓存，原有针对同一主机的镜像规则不再命中。缓存基地址优先取 `mirror_cache.url`；留空时自动推断：容器内取本容器 IPv4，本机取默认路由地址，回环或 Unix socket 监听则提示手工配置。构建容器必须能访问该地址，无法自动推断或不可达时在后台填写完整地址（如 `http://asu-go:8965`，前提是构建容器能解析该名称或地址）。
+
 ## 4. 任务取消与孤儿容器级联清理 (Anti-Zombie)
 
 在原版 Python 实现中，如果服务发生异常崩溃或重启，正在运行的 Podman 构建容器会变成孤儿容器留在系统中，持续占用 CPU 和内存。

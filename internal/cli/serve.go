@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -21,6 +22,7 @@ import (
 	"github.com/chisaato/asu-go/internal/logcontext"
 	"github.com/chisaato/asu-go/internal/logging"
 	"github.com/chisaato/asu-go/internal/metadata"
+	"github.com/chisaato/asu-go/internal/mirrorcache"
 	"github.com/chisaato/asu-go/internal/queue"
 	"github.com/chisaato/asu-go/internal/runner"
 	"github.com/chisaato/asu-go/internal/runtime"
@@ -81,6 +83,20 @@ func runServe(parent context.Context, cfg config.Config) error {
 		c.Next()
 	})
 	router.Use(httplog.HTTP(logger))
+	mirrorCache, err := mirrorcache.New(mirrorcache.Options{
+		Dir:           filepath.Join(cfg.DataDir, "mirror-cache"),
+		MaxBytes:      int64(cfg.MirrorCache.MaxSizeGB) << 30,
+		IndexTTL:      cfg.MirrorCache.IndexTTL,
+		FileTTL:       cfg.MirrorCache.FileTTL,
+		UpstreamHosts: mirrorCacheHosts,
+		Logger:        logger.With(zap.String("component", "mirror-cache")),
+		Settings:      mirrorCacheSettings{settingsProvider},
+	})
+	if err != nil {
+		return fmt.Errorf("镜像缓存: %w", err)
+	}
+	router.GET("/mirror/*path", gin.WrapH(mirrorCache))
+	router.HEAD("/mirror/*path", gin.WrapH(mirrorCache))
 	router.Use(api.DistroScopeWithSettings(catalog, cfg.Server.DefaultDistro, settingsProvider))
 	router.Use(cors.NewWithSettings(cfg.Server.CORS, settingsProvider))
 	public := []gin.IRouter{router, router.Group("/:distro")}
@@ -110,7 +126,7 @@ func runServe(parent context.Context, cfg config.Config) error {
 		return err
 	}
 	packageCache := &runner.PackageCache{Enabled: cfg.Runner.Cache.Enabled, Dir: cfg.CacheDir(), MaxBytes: cfg.Runner.Cache.MaxSizeGB * (1 << 30), Logger: logger}
-	buildRunner := &runner.Runner{Logger: logger, Runtime: rt, Hub: hub, JobTimeout: cfg.Queue.JobTimeout, RollingRecheck: cfg.Runtime.RollingRecheck, Verbose: cfg.Runner.Verbose, Cache: packageCache, Settings: runnerSettings{settingsProvider}}
+	buildRunner := &runner.Runner{Logger: logger, Runtime: rt, Hub: hub, JobTimeout: cfg.Queue.JobTimeout, RollingRecheck: cfg.Runtime.RollingRecheck, Verbose: cfg.Runner.Verbose, Cache: packageCache, Settings: runnerSettings{provider: settingsProvider, listen: cfg.Server.Listen, logger: logger}}
 	for _, mirror := range cfg.Runner.Mirrors {
 		buildRunner.Mirrors = append(buildRunner.Mirrors, runner.Mirror{From: mirror.From, To: mirror.To})
 	}
@@ -158,9 +174,9 @@ func runServe(parent context.Context, cfg config.Config) error {
 	group, groupCtx := errgroup.WithContext(ctx)
 	group.Go(func() error { return cleaner.Run(groupCtx) })
 	group.Go(func() error { return jobs.Run(groupCtx) })
-	scavenger := &runner.Scavenger{Logger: logger, Runtime: rt, Jobs: jobs, Interval: cfg.Runtime.ScavengerInterval, KeepContainerTTL: cfg.Diagnostics.KeepContainerTTL, MaxKept: cfg.Diagnostics.MaxKept, Settings: runnerSettings{settingsProvider}}
+	scavenger := &runner.Scavenger{Logger: logger, Runtime: rt, Jobs: jobs, Interval: cfg.Runtime.ScavengerInterval, KeepContainerTTL: cfg.Diagnostics.KeepContainerTTL, MaxKept: cfg.Diagnostics.MaxKept, Settings: runnerSettings{provider: settingsProvider, listen: cfg.Server.Listen, logger: logger}}
 	group.Go(func() error { return scavenger.Run(groupCtx) })
-	syncer := &metadata.Syncer{Store: catalog, Client: upstream, Logger: logger.With(zap.String("component", "metadata")), Settings: metadataSettings{settingsProvider}}
+	syncer := &metadata.Syncer{Store: catalog, Client: upstream, Cache: metadataCache, Logger: logger.With(zap.String("component", "metadata")), Settings: metadataSettings{settingsProvider}}
 	group.Go(func() error { return syncer.Run(groupCtx, cfg.Metadata.RefreshInterval) })
 	group.Go(func() error {
 		logger.Info("服务已启动", zap.String("component", "server"), zap.String("listen", listener.Addr().String()))

@@ -245,7 +245,9 @@ export function normalizeMirrors(value: unknown): MirrorEntry[] {
   const rows: MirrorEntry[] = []
   for (const entry of value) {
     if (isPlainObject(entry)) {
-      rows.push({ from: String(entry.from ?? ''), to: String(entry.to ?? '') })
+      // Go 端的 config.Mirror 只有 yaml 标签，JSON 序列化后是 From/To；
+      // 前端保存时用 from/to，两种大小写都要兼容。
+      rows.push({ from: String(entry.from ?? entry.From ?? ''), to: String(entry.to ?? entry.To ?? '') })
       continue
     }
     if (typeof entry === 'string') {

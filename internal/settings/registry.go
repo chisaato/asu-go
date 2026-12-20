@@ -111,6 +111,13 @@ func Registry() []Definition {
 		{Key: "runner.cache.max_size_gb", Section: "runner", Group: "包缓存", Label: "缓存上限", Description: "包缓存的最大体积，0 表示下次清理时清空。", Kind: KindInt, Default: 20, Min: number(0), Unit: "GB", Stage: StageImmediate},
 		{Key: "runner.mirrors", Section: "runner", Label: "仓库镜像", Description: "按顺序替换原始仓库 URL 前缀，不改变自定义仓库。", Kind: KindMirrorList, Default: []config.Mirror{}, Stage: StageNextBuild, Validate: validateMirrors},
 
+		// mirror_cache
+		{Key: "mirror_cache.enabled", Section: "mirror_cache", Label: "启用内嵌镜像缓存", Description: "构建时把官方仓库地址统一重写到本服务的内嵌缓存，减少对镜像站的重复请求；启用后优先于仓库镜像规则。", Kind: KindBool, Default: false, Stage: StageNextBuild},
+		{Key: "mirror_cache.url", Section: "mirror_cache", Label: "缓存地址", Description: "构建容器访问本服务的地址；留空时自动推断，推断不到或不可达时手工填写（如 http://asu-go:8965）。", Kind: KindString, Default: "", Stage: StageNextBuild, Validate: validateMirrorCacheURL},
+		{Key: "mirror_cache.index_ttl", Section: "mirror_cache", Group: "缓存策略", Label: "索引缓存有效期", Description: "Packages、packages.adb、index.json 等索引文件的缓存时长。", Kind: KindDuration, Default: 10 * time.Minute, Stage: StageImmediate, Validate: positiveDuration},
+		{Key: "mirror_cache.file_ttl", Section: "mirror_cache", Group: "缓存策略", Label: "文件缓存有效期", Description: "apk/ipk 包与镜像 tarball 等大文件的缓存时长。", Kind: KindDuration, Default: 720 * time.Hour, Stage: StageImmediate, Validate: positiveDuration},
+		{Key: "mirror_cache.max_size_gb", Section: "mirror_cache", Group: "缓存策略", Label: "缓存上限", Description: "镜像缓存的最大体积，超出后按最久未用删除。", Kind: KindInt, Default: 20, Min: number(1), Unit: "GB", Stage: StageImmediate},
+
 		// metadata
 		{Key: "metadata.refresh_interval", Section: "metadata", Label: "元数据刷新间隔", Description: "后台同步上游元数据的间隔。", Kind: KindDuration, Default: time.Hour, Stage: StageImmediate, Validate: positiveDuration},
 		{Key: "metadata.cache_ttl", Section: "metadata", Label: "元数据缓存有效期", Description: "复用磁盘元数据缓存的时长。", Kind: KindDuration, Default: time.Hour, Stage: StageImmediate, Validate: positiveDuration},
@@ -160,6 +167,23 @@ func validateAdminOrigins(value any) error {
 		if strings.Contains(origin, "*") {
 			return fmt.Errorf("不允许通配符，必须为精确来源")
 		}
+	}
+	return nil
+}
+
+// validateMirrorCacheURL 允许留空（自动推断），非空时必须是 http/https 基地址。
+func validateMirrorCacheURL(value any) error {
+	text, ok := value.(string)
+	if !ok {
+		return fmt.Errorf("必须是字符串")
+	}
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return nil
+	}
+	u, err := url.Parse(text)
+	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") || strings.ContainsAny(text, "\x00\r\n\t ") {
+		return fmt.Errorf("必须是以 http:// 或 https:// 开头的地址，或留空自动推断")
 	}
 	return nil
 }

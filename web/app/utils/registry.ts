@@ -181,6 +181,7 @@ const SECTION_ICONS: Record<string, string> = {
   cleaner: 'i-lucide-brush',
   runtime: 'i-lucide-container',
   runner: 'i-lucide-cpu',
+  mirror_cache: 'i-lucide-archive',
   metadata: 'i-lucide-database',
   diagnostics: 'i-lucide-stethoscope'
 }
@@ -197,6 +198,7 @@ const SECTION_HINTS: Record<string, string> = {
   cleaner: '后台清理任务的运行节奏。',
   runtime: '容器运行时与镜像拉取策略。',
   runner: '构建进程、包缓存与仓库镜像。',
+  mirror_cache: '内嵌的仓库镜像缓存，减少对上游镜像站的重复请求。',
   metadata: '上游元数据同步与缓存。',
   diagnostics: '诊断记录与容器的保留策略。'
 }

@@ -35,6 +35,7 @@ type Config struct {
 	Stats       Stats       `yaml:"stats"`
 	Runtime     Runtime     `yaml:"runtime"`
 	Runner      Runner      `yaml:"runner"`
+	MirrorCache MirrorCache `yaml:"mirror_cache"`
 	Metadata    Metadata    `yaml:"metadata"`
 	Diagnostics Diagnostics `yaml:"diagnostics"`
 }
@@ -140,6 +141,14 @@ type Runner struct {
 	Mirrors []Mirror     `yaml:"mirrors"`
 }
 
+type MirrorCache struct {
+	Enabled   bool          `yaml:"enabled"`
+	URL       string        `yaml:"url"`
+	IndexTTL  time.Duration `yaml:"index_ttl"`
+	FileTTL   time.Duration `yaml:"file_ttl"`
+	MaxSizeGB int           `yaml:"max_size_gb"`
+}
+
 type Mirror struct {
 	From string `yaml:"from"`
 	To   string `yaml:"to"`
@@ -192,6 +201,7 @@ func Default() Config {
 		Stats:       Stats{Driver: "sqlite"},
 		Runtime:     Runtime{Driver: "docker", Socket: "unix:///var/run/docker.sock", PullPolicy: "missing", RollingRecheck: 6 * time.Hour, ScavengerInterval: 5 * time.Minute},
 		Runner:      Runner{Verbose: true, Cache: PackageCache{Enabled: true, MaxSizeGB: 20}, Mirrors: []Mirror{}},
+		MirrorCache: MirrorCache{IndexTTL: 10 * time.Minute, FileTTL: 720 * time.Hour, MaxSizeGB: 20},
 		Metadata:    Metadata{RefreshInterval: time.Hour, CacheTTL: time.Hour},
 		Diagnostics: Diagnostics{Retention: 7 * 24 * time.Hour, KeepContainerTTL: time.Hour, MaxKept: 3},
 	}
@@ -224,15 +234,16 @@ func Decode(r io.Reader) (Config, error) {
 // admin.users/session_secret/api_token 不在其中：它们在 logger/DB 打开后才生效，
 // 覆盖会造成状态分裂或压过 flag/环境变量的优先级。
 var overlayAllowed = map[string]map[string]bool{
-	"server":      {"default_distro": true, "cors": true},
-	"admin":       {"session_ttl": true, "access_token_ttl": true, "refresh_token_ttl": true, "refresh_absolute_ttl": true, "oidc": true},
-	"queue":       {"max_concurrent_builds": true, "max_pending_jobs": true, "job_timeout": true, "build_ttl": true, "build_unversioned_ttl": true, "build_defaults_ttl": true, "build_failure_ttl": true},
-	"build":       {"allow_defaults": true, "max_defaults_length": true, "max_custom_rootfs_size_mb": true, "default_rootfs_size_mb": true, "default_kernel_size_mb": true, "repository_allow_list": true},
-	"cleaner":     {"interval": true, "orphan_grace": true},
-	"runtime":     {"rolling_recheck": true, "scavenger_interval": true, "pull_policy": true, "memory_limit": true, "cpus": true},
-	"runner":      {"verbose": true, "cache": true, "mirrors": true},
-	"metadata":    {"refresh_interval": true, "cache_ttl": true},
-	"diagnostics": {"retention": true, "keep_container_ttl": true, "max_kept": true},
+	"server":       {"default_distro": true, "cors": true},
+	"admin":        {"session_ttl": true, "access_token_ttl": true, "refresh_token_ttl": true, "refresh_absolute_ttl": true, "oidc": true},
+	"queue":        {"max_concurrent_builds": true, "max_pending_jobs": true, "job_timeout": true, "build_ttl": true, "build_unversioned_ttl": true, "build_defaults_ttl": true, "build_failure_ttl": true},
+	"build":        {"allow_defaults": true, "max_defaults_length": true, "max_custom_rootfs_size_mb": true, "default_rootfs_size_mb": true, "default_kernel_size_mb": true, "repository_allow_list": true},
+	"cleaner":      {"interval": true, "orphan_grace": true},
+	"runtime":      {"rolling_recheck": true, "scavenger_interval": true, "pull_policy": true, "memory_limit": true, "cpus": true},
+	"runner":       {"verbose": true, "cache": true, "mirrors": true},
+	"mirror_cache": {"enabled": true, "url": true, "index_ttl": true, "file_ttl": true, "max_size_gb": true},
+	"metadata":     {"refresh_interval": true, "cache_ttl": true},
+	"diagnostics":  {"retention": true, "keep_container_ttl": true, "max_kept": true},
 }
 
 // OverlayAllowed 返回 SQLite 配置覆盖白名单的副本，供设置 schema 与测试核对。

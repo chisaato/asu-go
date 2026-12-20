@@ -78,6 +78,8 @@ func FilterAllowedVersions(list []string) []string {
 type Syncer struct {
 	Store  *sources.Store
 	Client *Client
+	// Cache 非空时复用元数据磁盘缓存（ETag/304、过期回退），减少重复下载。
+	Cache  *Cache
 	Logger *zap.Logger
 	// Settings 非空时每轮读取刷新间隔；失败回退 Run 的参数。
 	Settings SettingsProvider
@@ -116,14 +118,24 @@ func (s *Syncer) Run(ctx context.Context, interval time.Duration) error {
 }
 
 func (s *Syncer) read(ctx context.Context, url string, value any) error {
-	res, err := s.Client.Get(ctx, url)
-	if err != nil {
-		return err
+	var body []byte
+	if s.Cache != nil {
+		cached, err := s.Cache.getURL(ctx, url)
+		if err != nil {
+			return err
+		}
+		body = cached
+	} else {
+		res, err := s.Client.Get(ctx, url)
+		if err != nil {
+			return err
+		}
+		if res.Status != 200 {
+			return fmt.Errorf("%s: HTTP %d", url, res.Status)
+		}
+		body = res.Body
 	}
-	if res.Status != 200 {
-		return fmt.Errorf("%s: HTTP %d", url, res.Status)
-	}
-	if err := json.Unmarshal(res.Body, value); err != nil {
+	if err := json.Unmarshal(body, value); err != nil {
 		return fmt.Errorf("%s: %w", url, err)
 	}
 	return nil

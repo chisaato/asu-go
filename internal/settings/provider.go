@@ -88,6 +88,14 @@ type RunnerSettings struct {
 	Mirrors []config.Mirror
 }
 
+type MirrorCacheSettings struct {
+	Enabled   bool
+	URL       string
+	IndexTTL  time.Duration
+	FileTTL   time.Duration
+	MaxSizeGB int64
+}
+
 type MetadataSettings struct {
 	RefreshInterval time.Duration
 	CacheTTL        time.Duration
@@ -202,6 +210,20 @@ func (p *Provider) Runner(ctx context.Context) (RunnerSettings, error) {
 			MaxSizeGB: v.Int64("runner.cache.max_size_gb"),
 		},
 		Mirrors: v.Mirrors("runner.mirrors"),
+	}, nil
+}
+
+func (p *Provider) MirrorCache(ctx context.Context) (MirrorCacheSettings, error) {
+	v, err := p.read(ctx, "mirror_cache")
+	if err != nil {
+		return MirrorCacheSettings{}, err
+	}
+	return MirrorCacheSettings{
+		Enabled:   v.Bool("mirror_cache.enabled"),
+		URL:       v.String("mirror_cache.url"),
+		IndexTTL:  v.Duration("mirror_cache.index_ttl"),
+		FileTTL:   v.Duration("mirror_cache.file_ttl"),
+		MaxSizeGB: v.Int64("mirror_cache.max_size_gb"),
 	}, nil
 }
 

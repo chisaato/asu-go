@@ -97,6 +97,18 @@ runner:
     dir: ""
     # 按文件 mtime 淘汰，0 表示下次 Cleaner 清空包缓存。
     max_size_gb: 20
+mirror_cache:
+  # 内嵌的仓库缓存：构建时把仓库前缀重写到 http://<本服务>/mirror/<上游主机>/。
+  enabled: false
+  # 构建容器访问本服务的地址；留空自动推断（容器内取本容器 IP，本机取默认路由地址）。
+  # 推断结果不可达时手工填写，例如 http://192.168.5.25:8965。
+  url: ""
+  # 索引文件（Packages、packages.adb、index.json 等）的缓存时长。
+  index_ttl: 10m
+  # 包与镜像 tarball 等大文件的缓存时长。
+  file_ttl: 720h
+  # 缓存上限，超出后按最久未用淘汰。
+  max_size_gb: 20
 metadata:
   refresh_interval: 1h
   cache_ttl: 1h

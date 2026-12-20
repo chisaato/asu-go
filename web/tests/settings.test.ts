@@ -118,6 +118,12 @@ describe('镜像列表归一化', () => {
     ])
     expect(normalizeMirrors(null)).toEqual([])
   })
+
+  it('兼容 Go 端 JSON 化后的 From/To 大写字段', () => {
+    expect(normalizeMirrors([{ From: 'https://a/', To: 'https://b/' }])).toEqual([
+      { from: 'https://a/', to: 'https://b/' }
+    ])
+  })
 })
 
 describe('构建参数校验', () => {

@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	urlpkg "net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -66,6 +67,15 @@ func atomicFile(path string, body []byte) error {
 		return closeErr
 	}
 	return os.Rename(f.Name(), path)
+}
+
+// getURL 以完整 URL 读取并缓存资源，供只持有完整地址的调用方（如后台同步）使用。
+func (c *Cache) getURL(ctx context.Context, url string) ([]byte, error) {
+	parsed, err := urlpkg.Parse(url)
+	if err != nil {
+		return nil, err
+	}
+	return c.get(ctx, parsed.Scheme+"://"+parsed.Host, strings.TrimPrefix(parsed.Path, "/"))
 }
 
 func (c *Cache) warn(message string, err error, url string) {

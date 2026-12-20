@@ -20,15 +20,16 @@ import (
 // 这些路由与旧的结构化覆盖接口并存，前端新设置页只用这一套。
 
 var registrySectionTitles = map[string]string{
-	"server":      "服务与跨域",
-	"admin":       "管理认证",
-	"queue":       "任务队列",
-	"build":       "构建校验",
-	"cleaner":     "清理",
-	"runtime":     "运行时",
-	"runner":      "构建执行",
-	"metadata":    "元数据",
-	"diagnostics": "诊断保留",
+	"server":       "服务与跨域",
+	"admin":        "管理认证",
+	"queue":        "任务队列",
+	"build":        "构建校验",
+	"cleaner":      "清理",
+	"runtime":      "运行时",
+	"runner":       "构建执行",
+	"mirror_cache": "镜像缓存",
+	"metadata":     "元数据",
+	"diagnostics":  "诊断保留",
 }
 
 type registryField struct {

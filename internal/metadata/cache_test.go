@@ -144,3 +144,25 @@ func TestCacheInvalidJSONAndUncached304(t *testing.T) {
 		t.Fatalf("跨 upstream 缓存污染: %s %v", body, err)
 	}
 }
+
+func TestGetURLReusesDiskCache(t *testing.T) {
+	var calls atomic.Int32
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		_, _ = w.Write([]byte(`{"list":["24.10.6"]}`))
+	}))
+	defer upstream.Close()
+	c := &Cache{Dir: t.TempDir(), TTL: time.Hour, Client: NewClient("test")}
+	ctx := context.Background()
+	url := upstream.URL + "/releases/.versions.json"
+	first, err := c.getURL(ctx, url)
+	if err != nil || string(first) != `{"list":["24.10.6"]}` {
+		t.Fatalf("首次读取失败: %q %v", first, err)
+	}
+	if _, err := c.getURL(ctx, url); err != nil {
+		t.Fatal(err)
+	}
+	if calls.Load() != 1 {
+		t.Fatalf("TTL 内应命中磁盘缓存，实际回源 %d 次", calls.Load())
+	}
+}
