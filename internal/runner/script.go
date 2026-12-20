@@ -124,8 +124,8 @@ func Script(j Job) (string, error) {
 		b.WriteString(line)
 		b.WriteByte('\n')
 	}
-	// 各镜像目标之间相互独立，并行 make 可同时组装与压缩多个产物；上限 8 避免内存峰值过高。
-	b.WriteString("mkdir -p " + quote(bin) + "\nimage_jobs=$(nproc); [ \"$image_jobs\" -le 8 ] || image_jobs=8\nmake image -j\"$image_jobs\"" + common + " \"EXTRA_IMAGE_NAME=$(printf '%.12s' \"$hash\")\" " + quote("BIN_DIR="+bin))
+	// parallel_images 这个 Mod 会先设置 image_jobs；未启用时不加 -j。
+	b.WriteString("mkdir -p " + quote(bin) + "\nmake image ${image_jobs:+-j\"$image_jobs\"}" + common + " \"EXTRA_IMAGE_NAME=$(printf '%.12s' \"$hash\")\" " + quote("BIN_DIR="+bin))
 	if j.Defaults != "" {
 		b.WriteString(" " + quote("FILES="+path.Join(workingDir(j.WorkingDir), "asu-files")))
 	}

@@ -66,6 +66,15 @@ func Registry() []Mod {
 			},
 		},
 		{
+			ID:          "parallel_images",
+			Name:        "并行构建镜像",
+			Description: "以 make -j 并行组装与压缩各个镜像目标，上限 8 控制内存峰值。",
+			Changes:     []string{"make image 使用 -j（取 nproc 与 8 的较小值）"},
+			Effects: func(Input) Effects {
+				return Effects{Script: []string{`image_jobs=$(nproc); [ "$image_jobs" -le 8 ] || image_jobs=8`}}
+			},
+		},
+		{
 			ID:          "rootfs_filesystem",
 			Name:        "只构建请求的文件系统",
 			Description: "按请求的 filesystem 关闭另一种 rootfs 类型，减少镜像组装与压缩时间。",

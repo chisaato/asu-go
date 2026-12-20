@@ -138,3 +138,15 @@ func TestRootfsFilesystemSelection(t *testing.T) {
 		t.Fatalf("未指定文件系统时不应关闭任何类型: %v", got)
 	}
 }
+
+func TestParallelImagesMod(t *testing.T) {
+	plan := Plan(Input{}, Options{})
+	lines := plan.ScriptLines()
+	if len(lines) != 1 {
+		t.Fatalf("script lines = %v", lines)
+	}
+	serial := Plan(Input{}, Options{Enabled: map[string]bool{"parallel_images": false}})
+	if len(serial.ScriptLines()) != 0 {
+		t.Fatal("禁用后不应设置 image_jobs")
+	}
+}
