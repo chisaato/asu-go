@@ -21,19 +21,28 @@ afterEach(() => {
 })
 
 describe('useMods composable', () => {
-  it('加载 Mod 列表并在切换成功时发送 PUT', async () => {
+  it('加载 Mod 列表（含 when 与 changes）并在切换成功时发送 PUT', async () => {
     const { useMods } = await import('../app/composables/useMods')
     const store = useMods()
 
     apiMock.mockResolvedValueOnce({
       mods: [
-        { id: 'mirror_cache', name: '内嵌镜像缓存', description: '缓存上游仓库', enabled: true }
+        {
+          id: 'mirror_cache',
+          name: '内嵌镜像缓存',
+          description: '缓存上游仓库',
+          enabled: true,
+          when: { distros: [], targets: [], profiles: [], packages: [], filesystems: [] },
+          changes: ['把 downloads.openwrt.org 重写到内嵌缓存']
+        }
       ]
     })
     await store.fetchMods()
 
     expect(store.mods.value).toHaveLength(1)
     expect(store.mods.value[0]?.enabled).toBe(true)
+    expect(store.mods.value[0]?.when.targets).toEqual([])
+    expect(store.mods.value[0]?.changes).toEqual(['把 downloads.openwrt.org 重写到内嵌缓存'])
 
     apiMock.mockResolvedValueOnce({ id: 'mirror_cache', enabled: false })
     const ok = await store.toggleMod('mirror_cache', false)
@@ -53,7 +62,14 @@ describe('useMods composable', () => {
 
     apiMock.mockResolvedValueOnce({
       mods: [
-        { id: 'image_formats', name: '只构建 sysupgrade 镜像', description: '禁用虚拟机镜像', enabled: true }
+        {
+          id: 'image_formats',
+          name: '只构建 sysupgrade 镜像',
+          description: '禁用虚拟机镜像',
+          enabled: true,
+          when: null,
+          changes: ['在 .config 中关闭 CONFIG_QCOW2_IMAGES']
+        }
       ]
     })
     await store.fetchMods()

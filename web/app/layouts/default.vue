@@ -15,6 +15,7 @@ const navItems = [
   { label: '存储管理', to: '/storage', icon: 'i-lucide-hard-drive' },
   { label: '手动构建', to: '/build', icon: 'i-lucide-hammer' },
   { label: '来源目录', to: '/sources', icon: 'i-lucide-git-branch' },
+  { label: '构建修改', to: '/mods', icon: 'i-lucide-puzzle' },
   { label: '系统设置', to: '/settings', icon: 'i-lucide-settings' }
 ]
 

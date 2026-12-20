@@ -1,10 +1,32 @@
-// 构建修改 (Mods) 的前端类型与纯函数：请求归一化、响应归一化、结果分组与原因分类。
+// 构建修改 (Mods) 的前端类型与纯函数：列表归一化、适用条件描述、请求归一化、响应归一化与结果分组。
+
+export interface ModMatch {
+  distros: string[]
+  targets: string[]
+  profiles: string[]
+  packages: string[]
+  filesystems: string[]
+}
 
 export interface ModItem {
   id: string
   name: string
   description: string
   enabled: boolean
+  when: ModMatch
+  changes: string[]
+}
+
+export interface ModMatchDimension {
+  key: keyof ModMatch
+  label: string
+  values: string[]
+}
+
+export interface ModMatchSummary {
+  always: boolean
+  dimensions: ModMatchDimension[]
+  text: string
 }
 
 export interface ModMirror {
@@ -106,6 +128,74 @@ export const MOD_FILESYSTEM_OPTIONS: ReadonlyArray<string> = [
   'ext4',
   'initramfs'
 ]
+
+const MATCH_DIMENSIONS: ReadonlyArray<{ key: keyof ModMatch, label: string }> = [
+  { key: 'distros', label: '发行版' },
+  { key: 'targets', label: '目标' },
+  { key: 'profiles', label: 'Profile' },
+  { key: 'packages', label: '包' },
+  { key: 'filesystems', label: '文件系统' }
+]
+
+function normalizeTextList(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return []
+  return raw
+    .filter(item => item !== null && item !== undefined)
+    .map(item => String(item).trim())
+    .filter(Boolean)
+}
+
+export function normalizeModMatch(raw: unknown): ModMatch {
+  const obj = (typeof raw === 'object' && raw !== null ? raw : {}) as Partial<Record<keyof ModMatch, unknown>>
+  return {
+    distros: normalizeTextList(obj.distros),
+    targets: normalizeTextList(obj.targets),
+    profiles: normalizeTextList(obj.profiles),
+    packages: normalizeTextList(obj.packages),
+    filesystems: normalizeTextList(obj.filesystems)
+  }
+}
+
+export function normalizeModItem(raw: unknown): ModItem {
+  const obj = (typeof raw === 'object' && raw !== null ? raw : {}) as {
+    id?: unknown
+    name?: unknown
+    description?: unknown
+    enabled?: unknown
+    when?: unknown
+    changes?: unknown
+  }
+  const id = String(obj.id ?? '')
+  return {
+    id,
+    name: String(obj.name ?? id),
+    description: String(obj.description ?? ''),
+    enabled: Boolean(obj.enabled),
+    when: normalizeModMatch(obj.when),
+    changes: normalizeTextList(obj.changes)
+  }
+}
+
+export function summarizeMatch(match?: Partial<ModMatch> | null): ModMatchSummary {
+  const normalized = normalizeModMatch(match)
+  const dimensions: ModMatchDimension[] = []
+  for (const dim of MATCH_DIMENSIONS) {
+    const values = normalized[dim.key]
+    if (values.length > 0) {
+      dimensions.push({ key: dim.key, label: dim.label, values })
+    }
+  }
+  if (dimensions.length === 0) {
+    return { always: true, dimensions: [], text: '总是应用' }
+  }
+  const text = dimensions.map(dim => `${dim.label}：${dim.values.join('、')}`).join('；')
+  return { always: false, dimensions, text }
+}
+
+// describeMatch 把 when 匹配条件格式化为可读中文文案，空条件统一返回「总是应用」。
+export function describeMatch(match?: Partial<ModMatch> | null): string {
+  return summarizeMatch(match).text
+}
 
 export function createDefaultModPreviewForm(): ModPreviewFormState {
   return {

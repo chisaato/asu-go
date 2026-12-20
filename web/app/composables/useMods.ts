@@ -1,5 +1,5 @@
 import type { ModItem, ModPreviewFormState, ModPreviewResponse } from '~/utils/mods'
-import { buildModPreviewPayload, normalizeModPreviewResponse } from '~/utils/mods'
+import { buildModPreviewPayload, normalizeModItem, normalizeModPreviewResponse } from '~/utils/mods'
 
 export function useMods() {
   const api = useAdminApi()
@@ -22,8 +22,8 @@ export function useMods() {
     loading.value = true
     error.value = null
     try {
-      const res = await api<{ mods?: ModItem[] }>('/mods')
-      mods.value = Array.isArray(res?.mods) ? res.mods : []
+      const res = await api<{ mods?: unknown[] }>('/mods')
+      mods.value = Array.isArray(res?.mods) ? res.mods.map(normalizeModItem) : []
     } catch (e) {
       error.value = getApiErrorMessage(e, '无法加载构建修改列表')
     } finally {

@@ -5,7 +5,8 @@ import {
   createDefaultModPreviewForm,
   groupPreviewResults,
   MOD_DISTRO_OPTIONS,
-  MOD_FILESYSTEM_OPTIONS
+  MOD_FILESYSTEM_OPTIONS,
+  summarizeMatch
 } from '~/utils/mods'
 
 const {
@@ -60,30 +61,44 @@ async function handleRunPreview() {
 </script>
 
 <template>
-  <div class="space-y-6">
-    <!-- Mod 开关列表 -->
+  <div class="mx-auto w-full max-w-6xl space-y-6">
+    <!-- 页面头部 -->
+    <header class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <div>
+        <h1 class="text-xl font-semibold tracking-tight text-highlighted sm:text-2xl">构建修改 (Mods)</h1>
+        <p class="mt-1 text-sm text-muted">
+          管理编译进二进制的内置构建修改规则，查看适用条件与具体更改，并通过 Dry run 预览执行效果。
+        </p>
+      </div>
+      <UButton
+        color="neutral"
+        variant="outline"
+        icon="i-lucide-refresh-cw"
+        :loading="loading"
+        class="min-h-11 self-start sm:min-h-10 sm:self-auto"
+        @click="fetchMods"
+      >
+        刷新
+      </UButton>
+    </header>
+
+    <!-- 规则列表 -->
     <section class="rounded-xl border border-default bg-elevated">
       <header class="flex flex-wrap items-start justify-between gap-3 border-b border-muted p-4 sm:p-5">
         <div class="flex min-w-0 flex-1 items-start gap-3">
           <UIcon name="i-lucide-puzzle" class="mt-0.5 size-4 shrink-0 text-muted" />
           <div class="min-w-0">
-            <h2 class="text-sm font-semibold text-highlighted">内置构建修改 (Mods)</h2>
+            <div class="flex flex-wrap items-center gap-2">
+              <h2 class="text-sm font-semibold text-highlighted">规则列表</h2>
+              <UBadge v-if="mods.length" color="neutral" variant="soft" size="sm" class="rounded-md bg-muted">
+                {{ mods.length }} 条
+              </UBadge>
+            </div>
             <p class="mt-1 text-xs text-muted">
-              编译进二进制的固定构建期修改策略；开关切换立即保存并在下次构建时生效。
+              开关切换立即保存并在下次构建时生效；请求方可在构建参数中按 ID 退出。
             </p>
           </div>
         </div>
-        <UButton
-          color="neutral"
-          variant="outline"
-          size="sm"
-          icon="i-lucide-refresh-cw"
-          :loading="loading"
-          class="min-h-11 shrink-0 sm:min-h-9"
-          @click="fetchMods"
-        >
-          刷新列表
-        </UButton>
       </header>
 
       <div
@@ -97,7 +112,7 @@ async function handleRunPreview() {
         </div>
         <button
           type="button"
-          class="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-error/80 hover:text-error"
+          class="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-error/80 hover:text-error"
           aria-label="关闭提示"
           @click="toggleError = null"
         >
@@ -115,7 +130,7 @@ async function handleRunPreview() {
 
       <div v-if="loading && !mods.length" class="flex items-center gap-2 px-4 py-5 text-sm text-muted sm:px-5">
         <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin" />
-        正在加载构建修改…
+        正在加载构建修改规则…
       </div>
 
       <div v-else-if="error && !mods.length" class="flex flex-col items-start gap-3 px-4 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
@@ -143,37 +158,77 @@ async function handleRunPreview() {
         <li
           v-for="mod in mods"
           :key="mod.id"
-          class="flex items-start justify-between gap-4 p-4 sm:items-center sm:p-5"
+          class="space-y-3 p-4 sm:p-5"
         >
-          <div class="min-w-0 flex-1 space-y-1">
-            <div class="flex flex-wrap items-center gap-2">
-              <span class="text-sm font-medium text-highlighted">{{ mod.name }}</span>
-              <UBadge
-                :color="mod.enabled ? 'success' : 'neutral'"
-                variant="soft"
-                size="sm"
-                class="rounded-md"
-                :class="mod.enabled ? '' : 'bg-muted'"
-              >
-                {{ mod.enabled ? '已启用' : '已禁用' }}
-              </UBadge>
-              <span v-if="isToggling(mod.id)" class="inline-flex items-center gap-1 text-xs text-muted">
-                <UIcon name="i-lucide-loader-circle" class="size-3.5 animate-spin" />
-                保存中…
-              </span>
+          <div class="flex items-start justify-between gap-4 sm:items-center">
+            <div class="min-w-0 flex-1 space-y-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-sm font-semibold text-highlighted">{{ mod.name }}</span>
+                <UBadge
+                  :color="mod.enabled ? 'success' : 'neutral'"
+                  variant="soft"
+                  size="sm"
+                  class="rounded-md"
+                  :class="mod.enabled ? '' : 'bg-muted'"
+                >
+                  {{ mod.enabled ? '已启用' : '已禁用' }}
+                </UBadge>
+                <span class="font-mono text-xs text-dimmed">{{ mod.id }}</span>
+                <span v-if="isToggling(mod.id)" class="inline-flex items-center gap-1 text-xs text-muted">
+                  <UIcon name="i-lucide-loader-circle" class="size-3.5 animate-spin" />
+                  保存中…
+                </span>
+              </div>
+              <p class="text-xs text-muted">{{ mod.description }}</p>
             </div>
-            <p class="text-xs text-muted">{{ mod.description }}</p>
-            <p class="font-mono text-[11px] text-dimmed">{{ mod.id }}</p>
+
+            <div class="flex min-h-11 shrink-0 items-center">
+              <USwitch
+                :aria-label="`${mod.enabled ? '禁用' : '启用'} ${mod.name}`"
+                :model-value="mod.enabled"
+                :disabled="isToggling(mod.id)"
+                size="lg"
+                @update:model-value="value => toggleMod(mod.id, Boolean(value))"
+              />
+            </div>
           </div>
 
-          <div class="flex min-h-11 shrink-0 items-center">
-            <USwitch
-              :aria-label="`${mod.enabled ? '禁用' : '启用'} ${mod.name}`"
-              :model-value="mod.enabled"
-              :disabled="isToggling(mod.id)"
-              size="lg"
-              @update:model-value="value => toggleMod(mod.id, Boolean(value))"
-            />
+          <div class="grid grid-cols-1 gap-3 lg:grid-cols-2">
+            <!-- 适用条件 -->
+            <div class="space-y-2 rounded-lg bg-muted p-3">
+              <p class="text-xs font-medium text-muted">适用条件</p>
+              <div v-if="summarizeMatch(mod.when).always" class="flex flex-wrap items-center gap-1.5">
+                <UBadge color="neutral" variant="soft" size="sm" class="rounded-md bg-default">
+                  总是应用
+                </UBadge>
+              </div>
+              <div v-else class="flex flex-wrap gap-1.5">
+                <span
+                  v-for="dim in summarizeMatch(mod.when).dimensions"
+                  :key="`${mod.id}-when-${dim.key}`"
+                  class="inline-flex max-w-full flex-wrap items-center gap-1 rounded-md bg-default px-2 py-1 text-xs"
+                >
+                  <span class="text-muted">{{ dim.label }}：</span>
+                  <span class="break-all font-mono text-highlighted">{{ dim.values.join('、') }}</span>
+                </span>
+              </div>
+            </div>
+
+            <!-- 具体更改 -->
+            <div class="space-y-2 rounded-lg bg-muted p-3">
+              <p class="text-xs font-medium text-muted">具体更改</p>
+              <ul v-if="mod.changes.length" class="space-y-1.5 text-xs text-default">
+                <li
+                  v-for="(change, index) in mod.changes"
+                  :key="`${mod.id}-change-${index}`"
+                  class="flex items-start gap-2"
+                >
+                  <span class="mt-1.5 size-1.5 shrink-0 rounded-full bg-dimmed" />
+                  <span class="min-w-0 break-words leading-relaxed">{{ change }}</span>
+                </li>
+              </ul>
+              <p v-else class="text-xs text-dimmed">暂无具体更改说明。</p>
+            </div>
           </div>
         </li>
       </ul>

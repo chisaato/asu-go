@@ -47,7 +47,6 @@ const sections = computed(() => schema.value?.sections ?? [])
 const sectionItems = computed(() => [
   ...sections.value.map(section => ({ id: section.id, label: section.title, icon: registrySectionIcon(section.id) })),
   { id: 'startup', label: '启动期配置', icon: 'i-lucide-power' },
-  { id: 'mods', label: '构建修改 (Mods)', icon: 'i-lucide-puzzle' },
   { id: 'api-tokens', label: 'API Token', icon: 'i-lucide-key-round' },
   { id: 'runtime', label: '运行时概览', icon: 'i-lucide-activity' }
 ])
@@ -143,7 +142,7 @@ onBeforeUnmount(() => {
     <header class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div>
         <h1 class="text-xl font-semibold tracking-tight text-highlighted sm:text-2xl">系统设置</h1>
-        <p class="mt-1 text-sm text-muted">动态配置、构建修改、启动期只读项、API Token 与运行环境。</p>
+        <p class="mt-1 text-sm text-muted">动态配置、启动期只读项、API Token 与运行环境。</p>
       </div>
       <UButton
         color="neutral"
@@ -248,8 +247,6 @@ onBeforeUnmount(() => {
             :loading="registryLoading"
             @retry="fetchStartup"
           />
-
-          <SettingsModsPanel v-else-if="activeId === 'mods'" />
 
           <SettingsApiTokensPanel v-else-if="activeId === 'api-tokens'" />
 
