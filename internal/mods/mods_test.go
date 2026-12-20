@@ -61,15 +61,15 @@ func TestPlanKernelSizeZero(t *testing.T) {
 }
 
 func TestPlanEnableDisableAndOptOut(t *testing.T) {
-	all := Plan(Input{}, Options{})
+	all := Plan(Input{Filesystem: "squashfs"}, Options{})
 	if len(all.Skipped) != 0 {
 		t.Fatalf("skipped = %+v", all.Skipped)
 	}
-	disabled := Plan(Input{}, Options{Enabled: map[string]bool{"image_formats": false}})
+	disabled := Plan(Input{Filesystem: "squashfs"}, Options{Enabled: map[string]bool{"image_formats": false}})
 	if contains(ids(disabled), "image_formats") {
 		t.Fatal("后台禁用后仍然应用")
 	}
-	optOut := Plan(Input{}, Options{Disabled: []string{"repository_mirrors"}})
+	optOut := Plan(Input{Filesystem: "squashfs"}, Options{Disabled: []string{"repository_mirrors"}})
 	if contains(ids(optOut), "repository_mirrors") {
 		t.Fatal("请求方退出后仍然应用")
 	}
@@ -117,5 +117,24 @@ func TestMirrorCacheRuleList(t *testing.T) {
 		if rules[i] != want[i] {
 			t.Errorf("rule %d = %+v, want %+v", i, rules[i], want[i])
 		}
+	}
+}
+
+func TestRootfsFilesystemSelection(t *testing.T) {
+	edits := func(fs string) map[string]string {
+		out := map[string]string{}
+		for _, edit := range Plan(Input{Filesystem: fs}, Options{}).ConfigEdits() {
+			out[edit.Key] = edit.Value
+		}
+		return out
+	}
+	if got := edits("squashfs"); got["CONFIG_TARGET_ROOTFS_EXT4FS"] != "n" {
+		t.Fatalf("squashfs 请求应关闭 ext4: %v", got)
+	}
+	if got := edits("ext4"); got["CONFIG_TARGET_ROOTFS_SQUASHFS"] != "n" {
+		t.Fatalf("ext4 请求应关闭 squashfs: %v", got)
+	}
+	if got := edits(""); got["CONFIG_TARGET_ROOTFS_EXT4FS"] != "" || got["CONFIG_TARGET_ROOTFS_SQUASHFS"] != "" {
+		t.Fatalf("未指定文件系统时不应关闭任何类型: %v", got)
 	}
 }

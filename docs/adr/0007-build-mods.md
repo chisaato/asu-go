@@ -21,7 +21,7 @@
   - `POST /admin/api/mods/preview`（dry run：给定一次假设请求，返回会应用的 Mod 与效果）
 - 请求方可以按 ID 退出：公开构建请求新增可选 `mods: {"disabled": [...]}`。该字段只在出现时参与请求哈希，未携带它的请求哈希与原版 ASU 完全一致。
 
-首批 Mod：`mirror_cache`（内嵌镜像缓存规则）、`repository_mirrors`（后台镜像规则）、`image_formats`（关闭虚拟机与 ISO 镜像）、`kernel_partsize`（内核分区大小）。
+首批 Mod：`mirror_cache`（内嵌镜像缓存规则）、`repository_mirrors`（后台镜像规则）、`image_formats`（关闭虚拟机与 ISO 镜像）、`rootfs_filesystem`（只构建请求的文件系统类型）、`kernel_partsize`（内核分区大小）。
 
 ## 被否方案
 

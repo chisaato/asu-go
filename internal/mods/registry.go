@@ -66,6 +66,22 @@ func Registry() []Mod {
 			},
 		},
 		{
+			ID:          "rootfs_filesystem",
+			Name:        "只构建请求的文件系统",
+			Description: "按请求的 filesystem 关闭另一种 rootfs 类型，减少镜像组装与压缩时间。",
+			Changes:     []string{"请求 squashfs 时关闭 CONFIG_TARGET_ROOTFS_EXT4FS，请求 ext4 时关闭 CONFIG_TARGET_ROOTFS_SQUASHFS"},
+			When:        Match{Filesystems: []string{"squashfs", "ext4"}},
+			Effects: func(in Input) Effects {
+				switch in.Filesystem {
+				case "squashfs":
+					return Effects{Config: []ConfigEdit{{Key: "CONFIG_TARGET_ROOTFS_EXT4FS", Value: "n"}}}
+				case "ext4":
+					return Effects{Config: []ConfigEdit{{Key: "CONFIG_TARGET_ROOTFS_SQUASHFS", Value: "n"}}}
+				}
+				return Effects{}
+			},
+		},
+		{
 			ID:          "kernel_partsize",
 			Name:        "内核分区大小",
 			Description: "请求指定内核分区大小时改写 ImageBuilder 配置。",
