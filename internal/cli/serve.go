@@ -88,7 +88,7 @@ func runServe(parent context.Context, cfg config.Config) error {
 		MaxBytes:      int64(cfg.MirrorCache.MaxSizeGB) << 30,
 		IndexTTL:      cfg.MirrorCache.IndexTTL,
 		FileTTL:       cfg.MirrorCache.FileTTL,
-		UpstreamHosts: mirrorCacheHosts,
+		UpstreamHosts: mirrorcache.UpstreamHosts(),
 		Logger:        logger.With(zap.String("component", "mirror-cache")),
 		Settings:      mirrorCacheSettings{settingsProvider},
 	})
@@ -144,6 +144,7 @@ func runServe(parent context.Context, cfg config.Config) error {
 	admin.RegisterOverview(adminGroup, jobs, rt, &cfg)
 	admin.RegisterSettings(adminGroup, &cfg, rt)
 	admin.RegisterRegistrySettings(adminGroup, &cfg, settingsProvider)
+	registerModsPreview(adminGroup, settingsProvider, cfg.Server.Listen, logger)
 	artifactStore := &store.Local{Dir: cfg.StoreDir(), Logger: logger}
 	jobs.Publisher = artifactStore
 	for _, routes := range public {

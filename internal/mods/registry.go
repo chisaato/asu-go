@@ -1,0 +1,103 @@
+package mods
+
+import (
+	"strconv"
+
+	"github.com/chisaato/asu-go/internal/mirrorcache"
+)
+
+// mirrorCacheRules 生成已知上游主机的缓存重写规则。
+func mirrorCacheRules(base string) []Mirror {
+	hosts := mirrorcache.UpstreamHosts()
+	rules := make([]Mirror, 0, 2*len(hosts))
+	for _, host := range hosts {
+		for _, scheme := range []string{"https", "http"} {
+			rules = append(rules, Mirror{
+				From: scheme + "://" + host + "/",
+				To:   base + "/mirror/" + host + "/",
+			})
+		}
+	}
+	return rules
+}
+
+// imageFormatKeys 是 ASU 不交付的镜像格式；image 子 make 会 unset MAKEFLAGS，
+// 命令行变量传不进去，只能改 .config。
+var imageFormatKeys = []string{"CONFIG_QCOW2_IMAGES", "CONFIG_VDI_IMAGES", "CONFIG_VMDK_IMAGES", "CONFIG_VHDX_IMAGES", "CONFIG_ISO_IMAGES"}
+
+// Registry 返回内置 Mod，顺序即效果顺序。
+func Registry() []Mod {
+	return []Mod{
+		{
+			ID:          "mirror_cache",
+			Name:        "内嵌镜像缓存",
+			Description: "启用后把官方仓库前缀重写到本服务的镜像缓存，优先于仓库镜像规则。",
+			Effects: func(in Input) Effects {
+				if !in.MirrorCacheEnabled || in.MirrorCacheURL == "" {
+					return Effects{}
+				}
+				return Effects{Mirrors: mirrorCacheRules(in.MirrorCacheURL)}
+			},
+		},
+		{
+			ID:          "repository_mirrors",
+			Name:        "仓库镜像替换",
+			Description: "按后台配置的仓库镜像规则替换上游仓库地址。",
+			Effects: func(in Input) Effects {
+				return Effects{Mirrors: in.Mirrors}
+			},
+		},
+		{
+			ID:          "image_formats",
+			Name:        "只构建 sysupgrade 镜像",
+			Description: "关闭虚拟机与 ISO 镜像格式，只保留 sysupgrade 使用的 .img(.gz)。",
+			Effects: func(Input) Effects {
+				edits := make([]ConfigEdit, 0, len(imageFormatKeys))
+				for _, key := range imageFormatKeys {
+					edits = append(edits, ConfigEdit{Key: key, Value: "n"})
+				}
+				return Effects{Config: edits}
+			},
+		},
+		{
+			ID:          "kernel_partsize",
+			Name:        "内核分区大小",
+			Description: "请求指定内核分区大小时改写 ImageBuilder 配置。",
+			Effects: func(in Input) Effects {
+				if in.KernelSizeMB <= 0 {
+					return Effects{}
+				}
+				return Effects{Config: []ConfigEdit{{Key: "CONFIG_TARGET_KERNEL_PARTSIZE", Value: strconv.Itoa(in.KernelSizeMB)}}}
+			},
+		},
+	}
+}
+
+// Plan 按注册表顺序评估全部 Mod。
+func Plan(in Input, opts Options) Result {
+	disabled := map[string]bool{}
+	for _, id := range opts.Disabled {
+		disabled[id] = true
+	}
+	plan := Result{
+		Applied: []Applied{},
+		Skipped: []Skipped{},
+	}
+	for _, mod := range Registry() {
+		if disabled[mod.ID] {
+			plan.Skipped = append(plan.Skipped, Skipped{ID: mod.ID, Name: mod.Name, Reason: "请求方已退出"})
+			continue
+		}
+		if enabled, ok := opts.Enabled[mod.ID]; ok && !enabled {
+			plan.Skipped = append(plan.Skipped, Skipped{ID: mod.ID, Name: mod.Name, Reason: "后台已禁用"})
+			continue
+		}
+		matched, reason := mod.When.Matches(in)
+		if !matched {
+			plan.Skipped = append(plan.Skipped, Skipped{ID: mod.ID, Name: mod.Name, Reason: reason})
+			continue
+		}
+		plan.Applied = append(plan.Applied, Applied{ID: mod.ID, Name: mod.Name, Effects: mod.Effects(in)})
+	}
+	return plan
+}

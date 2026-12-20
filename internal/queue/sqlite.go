@@ -544,6 +544,9 @@ func (q *SQLite) job(ctx context.Context, id string) (runner.Job, error) {
 	j := runner.Job{Distribution: r.Distro, Version: r.Version, Target: r.Target, ID: id, Image: image, Profile: profile, VersionCode: r.VersionCode, Packages: opts.Packages, PackageVersions: r.PackagesVersions, Repositories: r.Repositories, RepositoriesMode: r.RepositoriesMode, RepositoryKeys: r.RepositoryKeys, Rolling: source.Rolling, ArtifactDir: filepath.Join(q.Options.DataDir, "work", id)}
 	applyReplayOptions(&j, opts.ReplayOptions)
 	j.DiffPackages = r.DiffPackages
+	if r.Mods != nil {
+		j.ModsDisabled = r.Mods.Disabled
+	}
 	j.Packages = executionPackages(r, profile)
 	if r.Defaults != nil {
 		j.Defaults = *r.Defaults

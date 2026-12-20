@@ -5,12 +5,22 @@ import (
 	"path"
 	"sort"
 	"strings"
+
+	"github.com/chisaato/asu-go/internal/mods"
 )
 
 func quote(s string) string { return "'" + strings.ReplaceAll(s, "'", "'\"'\"'") + "'" }
 
-type Mirror struct {
-	From, To string
+// Mirror 是仓库前缀替换规则，定义在 mods 包中。
+type Mirror = mods.Mirror
+
+// configEditScript 生成 .config 键值修改；键来自编译期常量，值已经过校验。
+func configEditScript(edits []mods.ConfigEdit) string {
+	var b strings.Builder
+	for _, edit := range edits {
+		fmt.Fprintf(&b, "if grep -q '^%s=' .config; then sed -i 's/^%s=.*/%s=%s/' .config; else printf '%s=%s\\n' >> .config; fi\n", edit.Key, edit.Key, edit.Key, edit.Value, edit.Key, edit.Value)
+	}
+	return b.String()
 }
 
 // 镜像仅修改 setup 后的原始仓库，自定义仓库随后覆盖或追加，保留请求方的明确地址。
@@ -56,15 +66,20 @@ func Script(j Job) (string, error) {
 			return "", fmt.Errorf("输入包含 NUL")
 		}
 	}
+	plan := j.ModsPlan()
+	mirrors := plan.Mirrors()
 	var b strings.Builder
 	b.WriteString("set -eu\nasu_stage=''\nasu_started=$(date +%s)\nstage() {\n  asu_now=$(date +%s)\n  if [ -n \"$asu_stage\" ]; then printf '##asu:timing=%s %s\\n' \"$asu_stage\" \"$((asu_now - asu_started))\"; fi\n  asu_stage=$1; asu_started=$asu_now\n  printf '##asu:stage=%s\\n' \"$asu_stage\"\n}\ntrap 'asu_now=$(date +%s); printf \"##asu:timing=%s %s\\n\" \"$asu_stage\" \"$((asu_now - asu_started))\"' EXIT\nstage init\nstage container_setup\n")
+	if ids := plan.IDs(); len(ids) > 0 {
+		fmt.Fprintf(&b, "printf '##asu:mods=%%s\\n' %s\n", quote(strings.Join(ids, ",")))
+	}
 	fmt.Fprintf(&b, "printf 'ASU image=%%s profile=%%s packages=%%s cache_packages=' %s %s %s\nfind dl -type f \\( -name '*.apk' -o -name '*.ipk' \\) 2>/dev/null | wc -l\n", quote(j.Image), quote(j.Profile), quote(strings.Join(j.Packages, " ")))
 	// 用 FIFO + tee 同时实时输出和保存校验输入，避免 POSIX 管道吞掉 make 的退出码。
 	b.WriteString("capture() {\n  output=$1; shift\n  mkfifo .asu-pipe\n  tee \"$output\" < .asu-pipe &\n  tee_pid=$!\n  status=0\n  \"$@\" > .asu-pipe || status=$?\n  wait \"$tee_pid\" || status=$?\n  rm .asu-pipe\n  return \"$status\"\n}\n")
 	if j.Setup {
 		b.WriteString("sh setup.sh\n")
 	}
-	b.WriteString(mirrorScript(j.Mirrors))
+	b.WriteString(mirrorScript(mirrors))
 	if len(j.Repositories) > 0 {
 		b.WriteString("if [ -f repositories ]; then repo=repositories; custom=.asu-repositories-apk; else repo=repositories.conf; custom=.asu-repositories-opkg; fi\n")
 		if j.RepositoriesMode == "append" {
@@ -103,16 +118,11 @@ func Script(j Job) (string, error) {
 	// 原版使用排序、去重后包名的空格连接字符串（无末尾换行）计算 sha256。
 	b.WriteString("names=$(awk '{sub(/^\\+/,\"\",$1); print $1}' .asu-manifest | LC_ALL=C sort -u | tr '\\n' ' '); names=${names% }; hash=$(printf '%s' \"$names\" | sha256sum); hash=${hash%% *}\n")
 	b.WriteString("stage building_image\n")
-	if j.KernelSizeMB > 0 {
-		// 外层 Makefile 只转发 ROOTFS_PARTSIZE 且 recipe 里 unset MAKEFLAGS，
-		// 命令行传入的 CONFIG_TARGET_KERNEL_PARTSIZE 到不了内层 make，因此直接改写 .config。
-		fmt.Fprintf(&b, "if grep -q '^CONFIG_TARGET_KERNEL_PARTSIZE=' .config; then sed -i 's/^CONFIG_TARGET_KERNEL_PARTSIZE=.*/CONFIG_TARGET_KERNEL_PARTSIZE=%d/' .config; else printf 'CONFIG_TARGET_KERNEL_PARTSIZE=%d\\n' >> .config; fi\n", j.KernelSizeMB, j.KernelSizeMB)
-	}
 	bin := path.Join(workingDir(j.WorkingDir), j.ID)
-	// ASU 只交付 sysupgrade 用的 .img(.gz)。image 子 make 会 unset MAKEFLAGS，命令行变量传不进去，
-	// 只能像内核分区大小一样直接改 .config，关闭虚拟机与 ISO 镜像。
-	for _, key := range []string{"CONFIG_QCOW2_IMAGES", "CONFIG_VDI_IMAGES", "CONFIG_VMDK_IMAGES", "CONFIG_VHDX_IMAGES", "CONFIG_ISO_IMAGES"} {
-		fmt.Fprintf(&b, "if grep -q '^%s=' .config; then sed -i 's/^%s=.*/%s=n/' .config; else printf '%s=n\\n' >> .config; fi\n", key, key, key, key)
+	b.WriteString(configEditScript(plan.ConfigEdits()))
+	for _, line := range plan.ScriptLines() {
+		b.WriteString(line)
+		b.WriteByte('\n')
 	}
 	b.WriteString("mkdir -p " + quote(bin) + "\nmake image" + common + " \"EXTRA_IMAGE_NAME=$(printf '%.12s' \"$hash\")\" " + quote("BIN_DIR="+bin))
 	if j.Defaults != "" {

@@ -79,7 +79,7 @@ func TestAPKABIInputsArchive(t *testing.T) {
 
 func TestScriptAPKABIOrder(t *testing.T) {
 	for _, mode := range []string{"append", "replace"} {
-		script, err := Script(Job{Setup: true, Mirrors: []Mirror{{"https://official.example/", "https://mirror.example/"}}, Repositories: map[string]string{"custom": "https://custom.example/"}, RepositoriesMode: mode})
+		script, err := Script(Job{Setup: true, Mirrors: []Mirror{{From: "https://official.example/", To: "https://mirror.example/"}}, Repositories: map[string]string{"custom": "https://custom.example/"}, RepositoriesMode: mode})
 		if err != nil {
 			t.Fatal(err)
 		}

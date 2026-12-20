@@ -30,8 +30,15 @@ type Request struct {
 	RepositoriesMode string            `json:"repositories_mode"`
 	RepositoryKeys   []string          `json:"repository_keys"`
 	Client           *string           `json:"client"`
-	distroSet        bool
-	modeSet          bool
+	// Mods 是构建修改的请求级选项；省略表示全部按后台策略应用。
+	Mods      *ModsOptions `json:"mods"`
+	distroSet bool
+	modeSet   bool
+}
+
+// ModsOptions 是请求方对构建修改的退出接口。
+type ModsOptions struct {
+	Disabled []string `json:"disabled"`
 }
 
 func NewRequest() Request {
@@ -118,6 +125,12 @@ func (r Request) Normalize() Request {
 	r.PackagesVersions = maps.Clone(r.PackagesVersions)
 	r.Repositories = maps.Clone(r.Repositories)
 	r.RepositoryKeys = slices.Clone(r.RepositoryKeys)
+	if r.Mods != nil {
+		disabled := slices.Clone(r.Mods.Disabled)
+		slices.Sort(disabled)
+		disabled = slices.Compact(disabled)
+		r.Mods = &ModsOptions{Disabled: disabled}
+	}
 	return r
 }
 
@@ -147,6 +160,9 @@ func (r Request) fields(includeClient bool) map[string]any {
 		"defaults": r.Defaults, "rootfs_size_mb": r.RootfsSizeMB,
 		"filesystem": r.Filesystem, "repositories": r.Repositories,
 		"repositories_mode": r.RepositoriesMode, "repository_keys": r.RepositoryKeys,
+	}
+	if r.Mods != nil {
+		fields["mods"] = r.Mods
 	}
 	if includeClient {
 		fields["client"] = r.Client

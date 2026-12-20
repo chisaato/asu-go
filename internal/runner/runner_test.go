@@ -365,8 +365,8 @@ func TestLoadSettingsFallback(t *testing.T) {
 	if !reflect.DeepEqual(got, fallback) {
 		t.Fatalf("读取失败应回退: %+v", got)
 	}
-	got = loadSettings(context.Background(), &fakeRunnerSettings{value: SettingsSnapshot{JobTimeout: 5 * time.Minute, MaxKept: 1}}, fallback, nil)
-	if got.Verbose || got.JobTimeout != 5*time.Minute || got.MaxKept != 1 || got.Mirrors != nil {
+	got = loadSettings(context.Background(), &fakeRunnerSettings{value: SettingsSnapshot{JobTimeout: 5 * time.Minute, MaxKept: 1, MirrorCacheEnabled: true, MirrorCacheURL: "http://asu-go:8965", ModsEnabled: map[string]bool{"image_formats": false}}}, fallback, nil)
+	if got.Verbose || got.JobTimeout != 5*time.Minute || got.MaxKept != 1 || got.Mirrors != nil || !got.MirrorCacheEnabled || got.MirrorCacheURL != "http://asu-go:8965" || got.ModsEnabled["image_formats"] {
 		t.Fatalf("应使用 provider 值: %+v", got)
 	}
 }

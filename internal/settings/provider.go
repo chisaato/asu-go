@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/chisaato/asu-go/internal/config"
+	"github.com/chisaato/asu-go/internal/mods"
 )
 
 // Provider 从 kv 表读取动态配置；每次调用都查询数据库，不做进程内缓存。
@@ -94,6 +95,11 @@ type MirrorCacheSettings struct {
 	IndexTTL  time.Duration
 	FileTTL   time.Duration
 	MaxSizeGB int64
+}
+
+type ModsSettings struct {
+	// Enabled 按 Mod ID 保存后台开关；缺失视为启用。
+	Enabled map[string]bool
 }
 
 type MetadataSettings struct {
@@ -227,6 +233,37 @@ func (p *Provider) MirrorCache(ctx context.Context) (MirrorCacheSettings, error)
 	}, nil
 }
 
+// Mods 读取各 Mod 的后台开关。Mod 列表来自代码注册表，因此不经过通用注册表的
+// 静态键约束，直接读取 kv 中的 mods.<id>.enabled；缺失或非法值回退为启用。
+func (p *Provider) Mods(ctx context.Context) (ModsSettings, error) {
+	rows, err := p.DB.QueryContext(ctx, `SELECT key,value FROM kv WHERE key LIKE 'mods.%'`)
+	if err != nil {
+		return ModsSettings{}, fmt.Errorf("读取 mods 设置: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	stored := map[string]bool{}
+	for rows.Next() {
+		var key string
+		var raw []byte
+		if err := rows.Scan(&key, &raw); err != nil {
+			return ModsSettings{}, fmt.Errorf("读取 mods 设置: %w", err)
+		}
+		var value bool
+		if err := json.Unmarshal(raw, &value); err == nil {
+			stored[key] = value
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return ModsSettings{}, fmt.Errorf("读取 mods 设置: %w", err)
+	}
+	enabled := make(map[string]bool, len(mods.Registry()))
+	for _, mod := range mods.Registry() {
+		value, ok := stored["mods."+mod.ID+".enabled"]
+		enabled[mod.ID] = !ok || value
+	}
+	return ModsSettings{Enabled: enabled}, nil
+}
+
 func (p *Provider) Metadata(ctx context.Context) (MetadataSettings, error) {
 	v, err := p.read(ctx, "metadata")
 	if err != nil {
@@ -248,6 +285,16 @@ func (p *Provider) Diagnostics(ctx context.Context) (DiagnosticsSettings, error)
 		KeepContainerTTL: v.Duration("diagnostics.keep_container_ttl"),
 		MaxKept:          v.Int("diagnostics.max_kept"),
 	}, nil
+}
+
+// SetModEnabled 写入单个 Mod 的后台开关。
+func (p *Provider) SetModEnabled(ctx context.Context, id string, enabled bool) error {
+	raw, err := json.Marshal(enabled)
+	if err != nil {
+		return err
+	}
+	_, err = p.DB.ExecContext(ctx, `INSERT INTO kv(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, "mods."+id+".enabled", raw)
+	return err
 }
 
 // read 一次查询读取某个域的全部键，缺失的键取注册表默认值。

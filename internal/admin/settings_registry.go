@@ -28,6 +28,7 @@ var registrySectionTitles = map[string]string{
 	"runtime":      "运行时",
 	"runner":       "构建执行",
 	"mirror_cache": "镜像缓存",
+	"mods":         "构建修改",
 	"metadata":     "元数据",
 	"diagnostics":  "诊断保留",
 }

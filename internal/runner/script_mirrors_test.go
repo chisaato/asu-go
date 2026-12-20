@@ -16,7 +16,7 @@ import (
 
 func TestRunnerMirrors(t *testing.T) {
 	r, rt, j := setupRunner(t, runtime.FakePlan{Output: "##asu:mirrors=1\n", Archives: map[string][]byte{"/builder/job": tarData(t, "job/firmware.bin", "image", tar.TypeReg)}})
-	r.Mirrors = []Mirror{{"https://official.example/", "https://mirror.example/"}}
+	r.Mirrors = []Mirror{{From: "https://official.example/", To: "https://mirror.example/"}}
 	core, logs := observer.New(zap.InfoLevel)
 	r.Logger = zap.New(core)
 	if _, err := r.Run(context.Background(), j); err != nil {
@@ -63,7 +63,7 @@ func TestMirrorScript(t *testing.T) {
 
 func TestScriptMirrorsOrder(t *testing.T) {
 	for _, mode := range []string{"append", "replace"} {
-		j := Job{Setup: true, Mirrors: []Mirror{{"https://official.example/", "https://mirror.example/"}}, Repositories: map[string]string{"custom": "https://official.example/custom/"}, RepositoriesMode: mode}
+		j := Job{Setup: true, Mirrors: []Mirror{{From: "https://official.example/", To: "https://mirror.example/"}}, Repositories: map[string]string{"custom": "https://official.example/custom/"}, RepositoriesMode: mode}
 		script, err := Script(j)
 		if err != nil {
 			t.Fatal(err)
@@ -96,7 +96,7 @@ func TestMirrorsPreserveCustomRepositories(t *testing.T) {
 			if err := os.Mkdir(filepath.Join(dir, "dl"), 0o700); err != nil {
 				t.Fatal(err)
 			}
-			script, err := Script(Job{Mirrors: []Mirror{{"https://official.example/", "https://mirror.example/"}}, Repositories: map[string]string{"base": "https://official.example/custom/"}, RepositoriesMode: mode})
+			script, err := Script(Job{Mirrors: []Mirror{{From: "https://official.example/", To: "https://mirror.example/"}}, Repositories: map[string]string{"base": "https://official.example/custom/"}, RepositoriesMode: mode})
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -25,6 +25,10 @@ type Stage struct {
 }
 type Job struct {
 	Mirrors                         []Mirror
+	MirrorCacheEnabled              bool
+	MirrorCacheURL                  string
+	ModsEnabled                     map[string]bool
+	ModsDisabled                    []string
 	Distribution, Version, Target   string
 	ID, Image, Profile, VersionCode string
 	// WorkingDir 由 Runner 从镜像或接管容器元数据填入，不接受公开请求覆盖。
@@ -278,6 +282,9 @@ func (r *Runner) execute(parent context.Context, j Job, existing runtime.Handle)
 		j.inputUID, j.inputGID = archiveOwner(metadata.User, log)
 		j.Verbose = j.Verbose || buildSettings.Verbose
 		j.Mirrors = buildSettings.Mirrors
+		j.MirrorCacheEnabled = buildSettings.MirrorCacheEnabled
+		j.MirrorCacheURL = buildSettings.MirrorCacheURL
+		j.ModsEnabled = buildSettings.ModsEnabled
 		log.Info("构建镜像元数据", zap.String("image", j.Image), zap.String("working_dir", j.WorkingDir), zap.String("user", metadata.User))
 		buildScript := r.BuildScript
 		if buildScript == nil {
@@ -340,9 +347,12 @@ func (r *Runner) execute(parent context.Context, j Job, existing runtime.Handle)
 			return result, err
 		}
 		if count, ok := strings.CutPrefix(line, "##asu:mirrors="); ok && existing == "" {
-			if n, parseErr := strconv.Atoi(count); parseErr == nil && n == len(j.Mirrors) && n > 0 {
+			if n, parseErr := strconv.Atoi(count); parseErr == nil && n == len(j.ModsPlan().Mirrors()) && n > 0 {
 				log.Info(fmt.Sprintf("已应用 %d 条镜像替换", n), zap.Int("mirror_count", n))
 			}
+		}
+		if applied, ok := strings.CutPrefix(line, "##asu:mods="); ok && existing == "" {
+			log.Info("已应用构建修改", zap.String("mods", applied))
 		}
 		if name, ok := strings.CutPrefix(line, "##asu:stage="); ok && validStage(name) {
 			if name != lastStage {

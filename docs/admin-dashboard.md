@@ -98,6 +98,7 @@
   - `PUT /admin/api/settings/registry/values` 请求体 `{"values":{...},"reset":["key"],"revision":"..."}`：逐键校验类型与取值；`revision` 与当前不一致时返回 409 并附带最新状态，避免多标签页互相覆盖。
   - `GET /admin/api/settings/registry/startup` 返回只读的启动期配置（监听地址、数据目录、驱动、日志、会话密钥是否设置等），需编辑 YAML 并重启。
 - **仓库镜像模板**：设置页的镜像列表提供已验证的国内镜像模板（中科大、清华 TUNA、上海交大、北外、南大、腾讯云、华为云、CERNET），选择后填入具体的 from/to 前缀；模板只负责填值，保存的仍是具体的路径替换规则。
+- **构建修改 (Mods)**：`GET /admin/api/mods` 列出内置修改及开关；`PUT /admin/api/mods/{id}` 请求体 `{"enabled":false}` 单独开关；`POST /admin/api/mods/preview` 是 dry run，请求体为一次假设的构建请求（`distro`、`version`、`target`、`profile`、`packages`、`filesystem`、`kernel_size_mb`、`mods_disabled`），返回 `applied`/`skipped` 及汇总效果，不执行构建。开关存放在 kv 的 `mods.<id>.enabled`，见 docs/adr/0007-build-mods.md。
 - **API Token**：`GET/POST /admin/api/tokens`、`DELETE /admin/api/tokens/{id}` 管理当前账号的 Bearer Token（`asu_` 前缀，明文只在创建时返回一次，库中只存 SHA-256），见 docs/data-model.md。
 - **单次覆盖**：任务列表的“重试”与“诊断重放”对话框可填写 `job_timeout`（Go duration，留空用全局值），一并支持 `verbose`、`keep_container`、`image_tag`、`pull_policy`、`skip_limits`。该值随重放任务存入 `jobs.options`，优先级高于全局设置；公开构建 API 不提供此参数（与原版 ASU 协议保持一致）。
 - **一次性导入**：`asu config import` 把 YAML 显式值、旧 `config.overlay` 与旧 `settings.job_timeout` 合并写入 `kv`（优先级 job_timeout > overlay > YAML），写入前用 `VACUUM INTO` 备份；`asu config export` 反向输出掩码后的 YAML。旧端点 `/settings/config`、`/settings/overlay`、`/settings/job-timeout`、`/settings/build-defaults` 已移除。

@@ -30,6 +30,11 @@ const (
 )
 
 // Options 是缓存代理的构造参数；零值字段会退回默认值。
+// UpstreamHosts 是构建仓库的官方上游主机，也是允许代理的白名单。
+func UpstreamHosts() []string {
+	return []string{"downloads.openwrt.org", "downloads.immortalwrt.org"}
+}
+
 type Options struct {
 	Dir           string        // 缓存目录（如 data_dir/mirror-cache）
 	MaxBytes      int64         // LRU 上限，<=0 用 20 GiB
