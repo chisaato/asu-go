@@ -32,6 +32,10 @@ func Registry() []Mod {
 			ID:          "mirror_cache",
 			Name:        "内嵌镜像缓存",
 			Description: "启用后把官方仓库前缀重写到本服务的镜像缓存，优先于仓库镜像规则。",
+			Changes: []string{
+				"把 downloads.openwrt.org / downloads.immortalwrt.org 的 https 与 http 前缀重写到内嵌缓存",
+				"缓存地址取 mirror_cache.url，留空时自动推断",
+			},
 			Effects: func(in Input) Effects {
 				if !in.MirrorCacheEnabled || in.MirrorCacheURL == "" {
 					return Effects{}
@@ -43,6 +47,7 @@ func Registry() []Mod {
 			ID:          "repository_mirrors",
 			Name:        "仓库镜像替换",
 			Description: "按后台配置的仓库镜像规则替换上游仓库地址。",
+			Changes:     []string{"在 repositories / repositories.conf 中按顺序替换后台“仓库镜像”规则"},
 			Effects: func(in Input) Effects {
 				return Effects{Mirrors: in.Mirrors}
 			},
@@ -51,6 +56,7 @@ func Registry() []Mod {
 			ID:          "image_formats",
 			Name:        "只构建 sysupgrade 镜像",
 			Description: "关闭虚拟机与 ISO 镜像格式，只保留 sysupgrade 使用的 .img(.gz)。",
+			Changes:     []string{"在 .config 中关闭 CONFIG_QCOW2_IMAGES、CONFIG_VDI_IMAGES、CONFIG_VMDK_IMAGES、CONFIG_VHDX_IMAGES、CONFIG_ISO_IMAGES"},
 			Effects: func(Input) Effects {
 				edits := make([]ConfigEdit, 0, len(imageFormatKeys))
 				for _, key := range imageFormatKeys {
@@ -63,6 +69,7 @@ func Registry() []Mod {
 			ID:          "kernel_partsize",
 			Name:        "内核分区大小",
 			Description: "请求指定内核分区大小时改写 ImageBuilder 配置。",
+			Changes:     []string{"在 .config 中把 CONFIG_TARGET_KERNEL_PARTSIZE 设为请求的内核分区大小（MB）"},
 			Effects: func(in Input) Effects {
 				if in.KernelSizeMB <= 0 {
 					return Effects{}

@@ -102,8 +102,10 @@ type Mod struct {
 	ID          string
 	Name        string
 	Description string
-	When        Match
-	Effects     func(Input) Effects
+	// Changes 是该 Mod 所做具体更改的简短说明，用于后台展示。
+	Changes []string
+	When    Match
+	Effects func(Input) Effects
 }
 
 // Options 控制本次评估启用哪些 Mod。

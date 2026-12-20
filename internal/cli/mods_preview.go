@@ -46,6 +46,32 @@ type modsPreviewResponse struct {
 	Config  []mods.ConfigEdit    `json:"config"`
 }
 
+// modsMatch 是匹配条件的 JSON 形态；空列表表示该维度不限制。
+type modsMatch struct {
+	Distros     []string `json:"distros"`
+	Targets     []string `json:"targets"`
+	Profiles    []string `json:"profiles"`
+	Packages    []string `json:"packages"`
+	Filesystems []string `json:"filesystems"`
+}
+
+func matchResponse(match mods.Match) modsMatch {
+	return modsMatch{
+		Distros:     nonNil(match.Distros),
+		Targets:     nonNil(match.Targets),
+		Profiles:    nonNil(match.Profiles),
+		Packages:    nonNil(match.Packages),
+		Filesystems: nonNil(match.Filesystems),
+	}
+}
+
+func nonNil(values []string) []string {
+	if values == nil {
+		return []string{}
+	}
+	return values
+}
+
 // registerModsPreview 挂载后台的 Mod 列表、开关与预览接口。
 func registerModsPreview(group *gin.RouterGroup, provider *settings.Provider, listen string, logger *zap.Logger) {
 	group.GET("/mods", func(c *gin.Context) {
@@ -55,14 +81,19 @@ func registerModsPreview(group *gin.RouterGroup, provider *settings.Provider, li
 			return
 		}
 		type item struct {
-			ID          string `json:"id"`
-			Name        string `json:"name"`
-			Description string `json:"description"`
-			Enabled     bool   `json:"enabled"`
+			ID          string    `json:"id"`
+			Name        string    `json:"name"`
+			Description string    `json:"description"`
+			Enabled     bool      `json:"enabled"`
+			When        modsMatch `json:"when"`
+			Changes     []string  `json:"changes"`
 		}
 		items := make([]item, 0, len(mods.Registry()))
 		for _, mod := range mods.Registry() {
-			items = append(items, item{ID: mod.ID, Name: mod.Name, Description: mod.Description, Enabled: enabled.Enabled[mod.ID]})
+			items = append(items, item{
+				ID: mod.ID, Name: mod.Name, Description: mod.Description,
+				Enabled: enabled.Enabled[mod.ID], When: matchResponse(mod.When), Changes: mod.Changes,
+			})
 		}
 		c.JSON(http.StatusOK, gin.H{"mods": items})
 	})
