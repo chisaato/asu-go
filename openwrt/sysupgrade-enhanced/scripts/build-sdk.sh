@@ -1,11 +1,18 @@
 #!/bin/sh
 # 用官方 SDK 构建 luci-app-sysupgrade-enhanced（只构建，不安装）。
 # 用法：scripts/build-sdk.sh [SDK 根目录]
+# SDK 根目录也可以用环境变量 OPENWRT_SDK 指定；脚本不内置默认路径，两者都没有时报错退出。
 set -eu
 
 REPO=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 PKG=luci-app-sysupgrade-enhanced
-SDK=${1:-/mnt/cache-mix/opencode-work/openwrt-sdk/openwrt-sdk-25.12.7-x86-64_gcc-14.3.0_musl.Linux-x86_64}
+SDK=${1:-${OPENWRT_SDK:-}}
+
+[ -n "$SDK" ] || {
+	echo "未指定 SDK 根目录：把它作为参数传入，或设置环境变量 OPENWRT_SDK。" >&2
+	echo "SDK 从 https://downloads.openwrt.org/ 下载（releases/<版本>/targets/<目标>/<子目标>/ 下的 openwrt-sdk-* 压缩包），解压后即 SDK 根目录；详见 README.md。" >&2
+	exit 1
+}
 
 [ -d "$SDK" ] || {
 	echo "SDK 不存在: $SDK" >&2

@@ -15,12 +15,18 @@ scripts/build-sdk.sh            用官方 SDK 构建（只构建，不安装）
 
 ## 构建
 
-```sh
-scripts/build-sdk.sh [SDK 根目录]
-```
+用官方 SDK 构建，不需要完整的 OpenWrt 构建树。
 
-默认使用 `/mnt/cache-mix/opencode-work/openwrt-sdk/openwrt-sdk-25.12.7-x86-64_gcc-14.3.0_musl.Linux-x86_64`，
-产物在 SDK 的 `bin/packages/<arch>/luci/` 下（`.apk`）。安装与测试在虚拟机 OpenWrt 上进行，不要直接装到生产路由器。
+1. 下载并解压 SDK：<https://downloads.openwrt.org/> 下 `releases/<版本>/targets/<目标>/<子目标>/` 里的 `openwrt-sdk-*.Linux-x86_64.*` 压缩包（后缀随版本不同），例如 `releases/25.12.7/targets/x86/64/` 的 `openwrt-sdk-25.12.7-x86-64_gcc-14.3.0_musl.Linux-x86_64.tar.zst`，解压得到同名目录。本包是 `arch: all`，用哪个目标的 SDK 都可以，按路由器上的系统版本选 SDK 版本即可；SDK 版本决定包格式，25.12 及以后的 SDK 产出 `.apk`，23.05 / 24.10 的 SDK 产出 `.ipk`。
+2. 把 SDK 根目录传给构建脚本，位置参数或环境变量 `OPENWRT_SDK` 都可以，脚本不内置默认路径：
+
+   ```sh
+   scripts/build-sdk.sh /path/to/openwrt-sdk-25.12.7-x86-64_gcc-14.3.0_musl.Linux-x86_64
+   # 或
+   OPENWRT_SDK=/path/to/openwrt-sdk-25.12.7-x86-64_gcc-14.3.0_musl.Linux-x86_64 scripts/build-sdk.sh
+   ```
+
+产物在 SDK 的 `bin/packages/<arch>/luci/` 下。安装与测试在虚拟机 OpenWrt 上进行，不要直接装到生产路由器。
 
 ## 设计要点
 
