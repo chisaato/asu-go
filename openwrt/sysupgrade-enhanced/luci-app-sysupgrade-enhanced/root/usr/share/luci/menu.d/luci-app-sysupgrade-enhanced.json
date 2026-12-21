@@ -1,0 +1,28 @@
+{
+	"admin/system/sysupgrade-enhanced": {
+		"title": "增强型备份与升级",
+		"order": 60,
+		"action": {
+			"type": "firstchild"
+		},
+		"depends": {
+			"acl": [ "luci-app-sysupgrade-enhanced" ]
+		}
+	},
+	"admin/system/sysupgrade-enhanced/backup": {
+		"title": "备份与过滤",
+		"order": 1,
+		"action": {
+			"type": "view",
+			"path": "sysupgrade-enhanced/configuration"
+		}
+	},
+	"admin/system/sysupgrade-enhanced/upgrade": {
+		"title": "在线升级",
+		"order": 2,
+		"action": {
+			"type": "view",
+			"path": "sysupgrade-enhanced/upgrade"
+		}
+	}
+}

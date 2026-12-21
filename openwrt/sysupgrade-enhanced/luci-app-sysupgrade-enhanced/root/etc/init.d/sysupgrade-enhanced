@@ -1,0 +1,26 @@
+#!/bin/sh /etc/rc.common
+# 增强型自定义升级：开机清理历史备份副本。
+
+START=99
+STOP=10
+USE_PROCD=0
+
+start() {
+	[ -x /usr/libexec/sysupgrade-enhanced/common.sh ] || return 0
+	. /usr/libexec/sysupgrade-enhanced/common.sh
+	local role enabled uuid path keep days minfree
+	keep=$(uci -q get "$SUE_CONFIG.settings.keep")
+	days=$(uci -q get "$SUE_CONFIG.settings.keep_days")
+	minfree=$(uci -q get "$SUE_CONFIG.settings.min_free_mb")
+	for role in primary fallback; do
+		enabled=$(uci -q get "$SUE_CONFIG.$role.enabled")
+		uuid=$(uci -q get "$SUE_CONFIG.$role.uuid")
+		path=$(uci -q get "$SUE_CONFIG.$role.path")
+		[ "$enabled" = 1 ] && [ -n "$uuid" ] || continue
+		sue_ensure_mounted "$uuid" || continue
+		sue_prune_dir "$SUE_MOUNT_MP${path:-/sysupgrade-backup}" \
+			"${keep:-0}" "${days:-0}" "${minfree:-0}"
+		sue_release_mount
+	done
+	return 0
+}

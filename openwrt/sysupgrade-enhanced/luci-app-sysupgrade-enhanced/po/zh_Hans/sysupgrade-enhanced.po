@@ -1,0 +1,150 @@
+msgid ""
+msgstr ""
+"Language: zh_Hans\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+"Project-Id-Version: luci-app-sysupgrade-enhanced\n"
+
+msgid "Backup directory"
+msgstr "备份目录"
+
+msgid "Backup Manifest Preview"
+msgstr "备份清单预览"
+
+msgid "Backup mode"
+msgstr "备份模式"
+
+msgid "Choose whether this rule excludes paths, re-includes paths, or sets a maximum file size limit."
+msgstr "选择该规则是排除路径、重新包含路径，还是设置单文件大小上限。"
+
+msgid "Click \"Preview backup list\" to run the dry-run script and inspect included files, excluded items, and volume space."
+msgstr "点击“预览备份清单”运行试运行脚本，查看包含的文件、被排除的项和卷空间。"
+
+msgid "Configure backup filtering rules, external storage targets, and retention policies for sysupgrade."
+msgstr "配置升级备份的过滤规则、外置存储目标和保留策略。"
+
+msgid "Controls backup matching mode, retention limits, and size checks."
+msgstr "控制备份匹配模式、保留上限和大小检查。"
+
+msgid "Default (backup all, then exclude)"
+msgstr "默认（先全量，再排除）"
+
+msgid "Default mode backs up all sysupgrade files and applies exclude rules. Whitelist mode only backs up paths matched by include rules."
+msgstr "默认模式备份所有升级文件并应用排除规则；白名单模式只备份被包含规则匹配的路径。"
+
+msgid "Directory path inside the target volume where backup archives are stored."
+msgstr "备份文件在目标卷内的存放目录。"
+
+msgid "Dry-run check"
+msgstr "试运行检查"
+
+msgid "Enabled"
+msgstr "启用"
+
+msgid "Exclude"
+msgstr "排除"
+
+msgid "Failed to run preview script: %s"
+msgstr "运行预览脚本失败：%s"
+
+msgid "Fallback Target"
+msgstr "备用目标"
+
+msgid "Filesystem UUID of the target partition (e.g. from blkid)."
+msgstr "目标分区的文件系统 UUID（例如来自 blkid）。"
+
+msgid "Filter Rules"
+msgstr "过滤规则"
+
+msgid "General Settings"
+msgstr "常规设置"
+
+msgid "Include"
+msgstr "包含"
+
+msgid "Keep backups"
+msgstr "保留份数"
+
+msgid "Max file size"
+msgstr "单文件大小上限"
+
+msgid "Maximum number of backup archives to keep on target volumes (0 = unlimited)."
+msgstr "目标卷上保留的备份份数上限（0 = 不限）。"
+
+msgid "Maximum single file size in megabytes; larger files are excluded unless matched by an Include rule. Applies to Max file size rules."
+msgstr "单文件大小上限（MB）；超过上限的文件会被排除，除非被包含规则匹配。仅对“单文件大小上限”规则生效。"
+
+msgid "Max size (MB)"
+msgstr "大小上限（MB）"
+
+msgid "Minimum free space in megabytes required on target volumes."
+msgstr "目标卷需要保留的最小剩余空间（MB）。"
+
+msgid "Minimum free space (MB)"
+msgstr "最小剩余空间（MB）"
+
+msgid "(no output)"
+msgstr "（无输出）"
+
+msgid "Ordered filtering rules evaluated during backup generation. Drag rows to reorder."
+msgstr "生成备份时按顺序执行的过滤规则。可拖动行调整顺序。"
+
+msgid "Partition UUID"
+msgstr "分区 UUID"
+
+msgid "Paths"
+msgstr "路径"
+
+msgid "Preview backup list"
+msgstr "预览备份清单"
+
+msgid "Preview completed (exit code 0)."
+msgstr "预览完成（退出码 0）。"
+
+msgid "Preview output"
+msgstr "预览输出"
+
+msgid "Preview script exited with code %d."
+msgstr "预览脚本退出码 %d。"
+
+msgid "Primary external volume (matched by filesystem UUID) for storing sysupgrade backups. A fallback copy is always kept on /boot."
+msgstr "存放升级备份的主外置卷（按文件系统 UUID 匹配）。/boot 上始终保留一份备用副本。"
+
+msgid "Primary Target"
+msgstr "主目标"
+
+msgid "Remove backup archives older than this number of days (0 = disable age-based cleanup)."
+msgstr "删除超过该天数的备份（0 = 关闭按时间清理）。"
+
+msgid "Retention days"
+msgstr "保留天数"
+
+msgid "Rule type"
+msgstr "规则类型"
+
+msgid "Run a dry-run preview using the saved configuration to inspect what will be included or excluded."
+msgstr "用已保存的配置试运行一次，查看哪些内容会被包含或排除。"
+
+msgid "Running preview script…"
+msgstr "正在运行预览脚本…"
+
+msgid "Secondary external volume used when the primary target is unavailable."
+msgstr "主目标不可用时使用的备用外置卷。"
+
+msgid "Shell glob patterns to match files or directories (e.g. /etc/openclash/*.dat). Applies to Exclude and Include rules."
+msgstr "用于匹配文件或目录的 shell 通配符（如 /etc/openclash/*.dat）。仅对排除和包含规则生效。"
+
+msgid "Size warning threshold (MB)"
+msgstr "大小告警阈值（MB）"
+
+msgid "Sysupgrade Enhanced"
+msgstr "升级增强"
+
+msgid "Unsaved configuration changes detected. Save & Apply first for the preview to reflect your latest edits."
+msgstr "检测到未保存的配置更改。请先“保存并应用”，预览才会反映最新修改。"
+
+msgid "Warn when the estimated backup size exceeds this threshold in megabytes (0 = disable)."
+msgstr "当预计备份大小超过该阈值（MB）时告警（0 = 关闭）。"
+
+msgid "Whitelist only (backup matched include rules only)"
+msgstr "仅白名单（只备份被包含规则匹配的路径）"

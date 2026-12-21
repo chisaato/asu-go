@@ -1,0 +1,41 @@
+{
+	"luci-app-sysupgrade-enhanced": {
+		"description": "Grant UCI, ASU upgrade and script execution access to LuCI app sysupgrade-enhanced",
+		"read": {
+			"file": {
+				"/usr/libexec/sysupgrade-enhanced/preview.sh": [ "exec" ],
+				"/usr/libexec/sysupgrade-enhanced/fetch-image.sh": [ "exec" ]
+			},
+			"ubus": {
+				"rpc-sys": [
+					"packagelist",
+					"upgrade_start"
+				],
+				"system": [
+					"board",
+					"info"
+				],
+				"file": [
+					"exec"
+				],
+				"uci": [
+					"get"
+				]
+			},
+			"uci": [
+				"sysupgrade-enhanced"
+			]
+		},
+		"write": {
+			"ubus": {
+				"uci": [
+					"set",
+					"commit"
+				]
+			},
+			"uci": [
+				"sysupgrade-enhanced"
+			]
+		}
+	}
+}

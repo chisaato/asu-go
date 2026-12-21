@@ -1,0 +1,27 @@
+config settings 'settings'
+	option mode 'default'
+	option keep '5'
+	option keep_days '0'
+	option min_free_mb '64'
+	option size_warn_mb '8'
+
+config rule 'geoip'
+	option enabled '0'
+	option type 'exclude'
+	list path '/etc/openclash/GeoIP.dat'
+	list path '/etc/openclash/GeoSite.dat'
+	list path '/etc/openclash/*.mmdb'
+	list path '/etc/openclash/core/*'
+
+config target 'primary'
+	option enabled '0'
+	option uuid ''
+	option path '/sysupgrade-backup'
+
+config target 'fallback'
+	option enabled '0'
+	option uuid ''
+	option path '/sysupgrade-backup'
+
+config asu 'asu'
+	option url 'https://asu.misakacloud.dev'

@@ -1,0 +1,148 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Project-Id-Version: luci-app-sysupgrade-enhanced\n"
+
+msgid "Backup directory"
+msgstr ""
+
+msgid "Backup Manifest Preview"
+msgstr ""
+
+msgid "Backup mode"
+msgstr ""
+
+msgid "Choose whether this rule excludes paths, re-includes paths, or sets a maximum file size limit."
+msgstr ""
+
+msgid "Click \"Preview backup list\" to run the dry-run script and inspect included files, excluded items, and volume space."
+msgstr ""
+
+msgid "Configure backup filtering rules, external storage targets, and retention policies for sysupgrade."
+msgstr ""
+
+msgid "Controls backup matching mode, retention limits, and size checks."
+msgstr ""
+
+msgid "Default (backup all, then exclude)"
+msgstr ""
+
+msgid "Default mode backs up all sysupgrade files and applies exclude rules. Whitelist mode only backs up paths matched by include rules."
+msgstr ""
+
+msgid "Directory path inside the target volume where backup archives are stored."
+msgstr ""
+
+msgid "Dry-run check"
+msgstr ""
+
+msgid "Enabled"
+msgstr ""
+
+msgid "Exclude"
+msgstr ""
+
+msgid "Failed to run preview script: %s"
+msgstr ""
+
+msgid "Fallback Target"
+msgstr ""
+
+msgid "Filesystem UUID of the target partition (e.g. from blkid)."
+msgstr ""
+
+msgid "Filter Rules"
+msgstr ""
+
+msgid "General Settings"
+msgstr ""
+
+msgid "Include"
+msgstr ""
+
+msgid "Keep backups"
+msgstr ""
+
+msgid "Max file size"
+msgstr ""
+
+msgid "Maximum number of backup archives to keep on target volumes (0 = unlimited)."
+msgstr ""
+
+msgid "Maximum single file size in megabytes; larger files are excluded unless matched by an Include rule. Applies to Max file size rules."
+msgstr ""
+
+msgid "Max size (MB)"
+msgstr ""
+
+msgid "Minimum free space in megabytes required on target volumes."
+msgstr ""
+
+msgid "Minimum free space (MB)"
+msgstr ""
+
+msgid "(no output)"
+msgstr ""
+
+msgid "Ordered filtering rules evaluated during backup generation. Drag rows to reorder."
+msgstr ""
+
+msgid "Partition UUID"
+msgstr ""
+
+msgid "Paths"
+msgstr ""
+
+msgid "Preview backup list"
+msgstr ""
+
+msgid "Preview completed (exit code 0)."
+msgstr ""
+
+msgid "Preview output"
+msgstr ""
+
+msgid "Preview script exited with code %d."
+msgstr ""
+
+msgid "Primary external volume (matched by filesystem UUID) for storing sysupgrade backups. A fallback copy is always kept on /boot."
+msgstr ""
+
+msgid "Primary Target"
+msgstr ""
+
+msgid "Remove backup archives older than this number of days (0 = disable age-based cleanup)."
+msgstr ""
+
+msgid "Retention days"
+msgstr ""
+
+msgid "Rule type"
+msgstr ""
+
+msgid "Run a dry-run preview using the saved configuration to inspect what will be included or excluded."
+msgstr ""
+
+msgid "Running preview script…"
+msgstr ""
+
+msgid "Secondary external volume used when the primary target is unavailable."
+msgstr ""
+
+msgid "Shell glob patterns to match files or directories (e.g. /etc/openclash/*.dat). Applies to Exclude and Include rules."
+msgstr ""
+
+msgid "Size warning threshold (MB)"
+msgstr ""
+
+msgid "Sysupgrade Enhanced"
+msgstr ""
+
+msgid "Unsaved configuration changes detected. Save & Apply first for the preview to reflect your latest edits."
+msgstr ""
+
+msgid "Warn when the estimated backup size exceeds this threshold in megabytes (0 = disable)."
+msgstr ""
+
+msgid "Whitelist only (backup matched include rules only)"
+msgstr ""

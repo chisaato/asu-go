@@ -1,0 +1,13 @@
+#!/bin/sh
+# 增强型自定义升级：读端。
+# /etc/preinit 按文件名顺序 source /lib/preinit/*，hook 按注册顺序执行；
+# 95- 排在 79_move_config 之后，因此 /boot 的副本已经移到 /sysupgrade.tgz。
+
+sue_restore_hook() {
+	[ -x /usr/libexec/sysupgrade-enhanced/common.sh ] || return 0
+	[ -f /etc/config/sysupgrade-enhanced ] || return 0
+	. /usr/libexec/sysupgrade-enhanced/common.sh
+	sue_restore_backup
+}
+
+boot_hook_add preinit_mount_root sue_restore_hook

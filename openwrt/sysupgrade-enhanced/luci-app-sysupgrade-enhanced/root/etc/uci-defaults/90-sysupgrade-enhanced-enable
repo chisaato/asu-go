@@ -1,0 +1,4 @@
+#!/bin/sh
+# 首次安装后启用开机清理任务。
+/etc/init.d/sysupgrade-enhanced enable
+exit 0
